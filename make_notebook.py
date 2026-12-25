@@ -2,7 +2,7 @@
 import base64, io, json, tarfile
 
 FILES = ["bench.py", "core.py", "baselines.py", "newalgos.py", "variants.py", "run.py", "run2.py", "analyze.py", "docx_utils.py",
-         "build_paper.py", "README.md", "requirements.txt", "ORIGINAL_REFERENCES.txt", "csno_pkg/csno.py", "csno_pkg/CSNO.m", "csno_pkg/demo_CSNO.m"]
+         "interpret.py", "build_paper.py", "README.md", "requirements.txt", "ORIGINAL_REFERENCES.txt", "csno_pkg/csno.py", "csno_pkg/CSNO.m", "csno_pkg/demo_CSNO.m"]
 buf = io.BytesIO()
 with tarfile.open(fileobj=buf, mode="w:gz") as t:
     for f in FILES:

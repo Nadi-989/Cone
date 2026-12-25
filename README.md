@@ -43,6 +43,6 @@ Every run is seeded, so the results are reproduced exactly. The environment vari
 | `bench.py`, `core.py` | benchmark problems, evaluation counter, shared helpers |
 | `variants.py` | ablation, sensitivity and population-size configurations |
 | `run.py`, `run2.py` | experiment drivers (results are stored in `res_*.pkl`) |
-| `analyze.py`, `docx_utils.py`, `build_paper.py` | statistics, tables, figures and the paper |
+| `analyze.py`, `docx_utils.py`, `interpret.py`, `build_paper.py` | statistics, tables, figures, interpretation of the tables and the paper |
 | `csno_pkg/` | standalone Python and MATLAB implementations |
 | `ORIGINAL_REFERENCES.txt` | primary (pre-2020) sources of the methods and benchmarks |

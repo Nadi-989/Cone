@@ -5,6 +5,7 @@ import numpy as np
 from scipy import stats
 import analyze as A
 import docx_utils as W
+from interpret import interpretations
 
 NEW = "CSNO"
 OUT = "papers"; FILE = "CSNO_Cone_Snail_Optimizer"
@@ -110,16 +111,12 @@ def firsts(S, which="ranks"):
 def suite_paragraph(S, tabno, what, groups):
     f_mean, f_med = firsts(S, "ranks"), firsts(S, "mranks")
     better = [a for j, a in enumerate(S["algs"]) if j and S["avg_rank"][j] < S["avg_rank"][0]]
-    worse = [a for j, a in enumerate(S["algs"]) if j and S["avg_rank"][j] > S["avg_rank"][0]]
-    s = (f"Table {tabno} reports the mean, the median, the standard deviation and the rank (on the mean) of the eight algorithms on {what}. "
-         f"CSNO obtains a mean rank of {S['avg_rank'][0]:.2f} and is placed {ordinal(pos(S))} of eight. ")
-    s += (f"{nl(better)} obtain{'s' if len(better) == 1 else ''} a lower (better) mean rank" if better else "No reference algorithm obtains a lower mean rank")
-    s += (f"; {nl(worse)} obtain{'s' if len(worse) == 1 else ''} a higher one. " if worse else ". ")
-    s += (f"CSNO has the best mean, alone or tied at the printed precision, on {len(f_mean)} of the {len(S['names'])} functions and the best median on {len(f_med)}. "
-          "The two counts differ where a few runs of one algorithm end far from the others, so the count of best means should not be read as a count of wins; "
-          "the pairwise tests of Section 5.4 are the appropriate basis for that. ")
-    for gname, gr, gp, bestalg, bestval in group_ranks(S, groups):
-        s += f"On the {gname} its mean rank is {gr:.2f} ({ordinal(gp)} of eight; best in this group: {bestalg}, {bestval:.2f}). "
+    s = (f"The results on {what} are collected in Table {tabno}, which gives the mean, median and standard deviation of the 30 runs and the rank according to the mean. "
+         f"Averaged over the set, the rank of CSNO is {S['avg_rank'][0]:.2f}, which is the {ordinal(pos(S))} place among eight algorithms. ")
+    s += (f"{nl(better)} {'is' if len(better) == 1 else 'are'} placed ahead of it. " if better else "No other algorithm is placed ahead of it. ")
+    s += (f"Its mean is the lowest, or shares the lowest printed value, on {len(f_mean)} of {len(S['names'])} functions; for the median the number is {len(f_med)}. "
+          "Such counts do not consider whether a difference is significant, which is examined in Section 5.4. By category, the mean rank of CSNO is ")
+    s += "; ".join(f"{gr:.2f} on the {gname} ({ordinal(gp)}; the lowest value is {bestval:.2f}, by {bestalg})" for gname, gr, gp, bestalg, bestval in group_ranks(S, groups)) + "."
     return s
 
 
@@ -128,12 +125,12 @@ def bias_paragraph(Sc):
     zi = [Sc["names"].index(z) for z in zero]; oi = [i for i in range(len(Sc["names"])) if i not in zi]
     zr, orr = Sc["ranks"][zi].mean(0), Sc["ranks"][oi].mean(0)
     t = [Sc["algs"].index(a) for a in ("GWO", "WOA", "HHO")]
-    return ("The classical set must be read with care. In nine of its functions (F1-F4, F6, F7 and F9-F11) the optimum lies at the origin, which is also the centre of the search domain. "
-            "GWO, WOA and HHO contain update rules that contract the population towards the origin or the centre of the domain, which gives them an advantage on such functions that does not carry over to "
-            "problems whose optimum is located elsewhere [@kudela]. In a test of 90 methods, Kudela reports such a centre bias for GWO, WOA, HHO and SCA but not for PSO and DE [@kudela23]. The data are consistent with this for the first three: on these nine functions the mean ranks of GWO, WOA and HHO are "
+    return ("One property of this set has to be kept in mind. Nine functions (F1-F4, F6, F7 and F9-F11) have their optimum at the origin, that is, exactly in the centre of the domain. "
+            "An algorithm whose update rules pull the population towards the centre solves such functions easily without being good at others [@kudela]. Kudela tested 90 methods for this bias and found it in GWO, WOA, HHO and SCA, but not in PSO and DE [@kudela23]. "
+            "Our data agree with this for the first three. On the nine functions the mean ranks of GWO, WOA and HHO are "
             f"{zr[t[0]]:.2f}, {zr[t[1]]:.2f} and {zr[t[2]]:.2f}, whereas on the remaining 14 functions they are {orr[t[0]]:.2f}, {orr[t[1]]:.2f} and {orr[t[2]]:.2f}. "
-            f"SCA, with {zr[Sc['algs'].index('SCA')]:.2f} and {orr[Sc['algs'].index('SCA')]:.2f}, ranks low on both groups. "
-            f"For CSNO the corresponding figures are {zr[0]:.2f} and {orr[0]:.2f}. The shifted and rotated CEC2017 functions are not affected by this bias and are the more informative test.")
+            f"SCA, with {zr[Sc['algs'].index('SCA')]:.2f} and {orr[Sc['algs'].index('SCA')]:.2f}, is weak on both groups. "
+            f"For CSNO the corresponding figures are {zr[0]:.2f} and {orr[0]:.2f}. The optima of the CEC2017 functions are shifted away from the centre, so these functions give the more reliable comparison.")
 
 
 def holm_rows(suites):
@@ -164,15 +161,15 @@ def variant_table(D, key, base, caption, groups):
 
 
 MODEL = r"""
-Throughout the paper a population of $N$ candidate solutions $\mathbf{x}_i \in \mathbb{R}^{D}$, $i = 1,\dots,N$, is maintained inside the box $[\mathbf{l}, \mathbf{u}]$, and $f$ is the objective to be minimised. The initial population is sampled uniformly,
+CSNO works with a population of $N$ candidate solutions $\mathbf{x}_i \in \mathbb{R}^{D}$, $i = 1,\dots,N$, that stay inside the box $[\mathbf{l}, \mathbf{u}]$; the objective $f$ is to be minimised. At the start the solutions are drawn uniformly from the box,
 
 $$\mathbf{x}_i = \mathbf{l} + \mathbf{r}_i \odot (\mathbf{u} - \mathbf{l}), \qquad \mathbf{r}_i \sim U(0,1)^{D}. \qquad (1)$$
 
-The search progress is measured by the fraction of the evaluation budget that has been used, $\tau = FE / FE_{\max} \in [0,1]$. $r$ denotes a scalar drawn from $U(0,1)$, $\boldsymbol{\varepsilon}$ a vector drawn from $\mathcal{N}(0, \mathbf{I})$, $\odot$ the element-wise product, and $r_1, r_2, r_3$ indices of population members drawn at random and different from $i$.
+Progress is expressed by the share of the evaluation budget already spent, $\tau = FE / FE_{\max} \in [0,1]$. $r$ denotes a scalar drawn from $U(0,1)$, $\boldsymbol{\varepsilon}$ a vector drawn from $\mathcal{N}(0, \mathbf{I})$, $\odot$ the element-wise product, and $r_1, r_2, r_3$ indices of population members drawn at random and different from $i$.
 
 ### 3.1 Dose and injection depth
 
-CSNO keeps two scalar memories $\mu_F$ and $\mu_{CR}$, both initialised to 0.5. At every iteration each snail $i$ draws a dose $F_i$ and an injection depth $CR_i$:
+Two numbers, $\mu_F$ and $\mu_{CR}$, serve as the memory of CSNO and start at 0.5. In each iteration every snail $i$ draws a dose $F_i$ and an injection depth $CR_i$:
 
 $$F_i = \min\{1, \max\{0.05,\ \mu_F + 0.1\,c_i\}\}, \qquad CR_i = \min\{1, \max\{0,\ \mu_{CR} + 0.1\,n_i\}\}, \qquad (2)$$
 
@@ -182,37 +179,37 @@ where $c_i$ is a standard Cauchy variate and $n_i$ a standard normal variate. Th
 
 Each snail applies one of three toxins, chosen with equal probability $1/3$.
 
-*Harpoon strike (hook-and-line).* The snail aims at one prey chosen at random among the elite, $\mathbf{e} \in E$:
+*Harpoon strike.* A single target is picked at random from the elite, $\mathbf{e} \in E$:
 
 $$\mathbf{v}_i = \mathbf{x}_i + F_i(\mathbf{e} - \mathbf{x}_i) + F_i(\mathbf{x}_{r_1} - \mathbf{x}_{r_2}). \qquad (3)$$
 
-*Net engulfment.* After sedation the shoal is enclosed by a net that contracts around the centre of the elite. The contraction is wide at the beginning and tightens with $\tau$, while a differential term gains weight as the net closes:
+*Net engulfment.* The net is centred on the elite. It is wide open at first and closes as $\tau$ grows; at the same time a difference vector becomes more important, so that movement does not stop when the net is closed:
 
 $$\mathbf{v}_i = \bar{\mathbf{e}} + (1-\tau)\,\boldsymbol{\varepsilon} \odot (\mathbf{x}_i - \bar{\mathbf{e}}) + \tau F_i(\mathbf{x}_{r_1} - \mathbf{x}_{r_2}). \qquad (4)$$
 
-*Chemical lure.* Prey is drawn out from elsewhere in the population, independently of the position of the snail:
+*Chemical lure.* The new position is built from three other members of the population and does not depend on where the snail is:
 
 $$\mathbf{v}_i = \mathbf{x}_{r_1} + F_i(\mathbf{x}_{r_2} - \mathbf{x}_{r_3}). \qquad (5)$$
 
 ### 3.3 Envenomation and selection
 
-The venom reaches only part of the prey. Coordinate $j$ of the trial solution is taken from $\mathbf{v}_i$ with probability $CR_i$, and one randomly chosen coordinate $j_{rand}$ is always taken from it:
+Only some coordinates are affected by the venom. The trial solution inherits coordinate $j$ from $\mathbf{v}_i$ with probability $CR_i$; to rule out an exact copy of the parent, a random coordinate $j_{rand}$ is inherited in any case:
 
 $$u_{ij} = \begin{cases} v_{ij}, & \text{if } r_{ij} < CR_i \text{ or } j = j_{rand},\\ x_{ij}, & \text{otherwise.}\end{cases} \qquad (6)$$
 
-A coordinate that leaves the box is placed half-way between the violated bound and the parent, $u_{ij} = (l_j + x_{ij})/2$ or $u_{ij} = (u_j + x_{ij})/2$. The prey is ingested only if it is not worse than the current solution:
+If a coordinate falls outside the box, it is reset to the midpoint between the parent and the bound that was crossed, $u_{ij} = (l_j + x_{ij})/2$ or $u_{ij} = (u_j + x_{ij})/2$. The trial solution replaces the parent unless it is worse:
 
 $$\mathbf{x}_i \leftarrow \mathbf{u}_i \quad \text{if } f(\mathbf{u}_i) \le f(\mathbf{x}_i). \qquad (7)$$
 
 ### 3.4 Adaptation of dose and depth
 
-Let $S$ be the set of snails that strictly improved in the current iteration, $\Delta_s = f(\mathbf{x}_s) - f(\mathbf{u}_s)$ their gains and $w_s = \Delta_s / \sum_{q \in S}\Delta_q$. The memories move towards the successful values, weighted by the size of the improvement, with learning rate $c = 0.1$:
+Denote by $S$ the snails whose trial solution was strictly better than the parent in the current iteration, by $\Delta_s = f(\mathbf{x}_s) - f(\mathbf{u}_s)$ their gains and $w_s = \Delta_s / \sum_{q \in S}\Delta_q$. Both memories are shifted towards the parameter values of these snails. Larger improvements count more, and the learning rate is $c = 0.1$:
 
 $$\mu_F \leftarrow (1-c)\mu_F + c\,\frac{\sum_{s \in S} w_s F_s^2}{\sum_{s \in S} w_s F_s}, \qquad \mu_{CR} \leftarrow (1-c)\mu_{CR} + c \sum_{s \in S} w_s CR_s. \qquad (8)$$
 
 ### 3.5 Components that were examined and not retained
 
-Two further components were part of the first version of the method. They are described here because they are evaluated in the ablation study of Section 5.7, where neither was supported by the data.
+The first version of CSNO had two more components. The final method does not contain them, but Section 5.7 evaluates them, so their definitions are given here.
 
 *Defensive toxin.* A fourth operator moved the snail away from a solution $\mathbf{w}$ drawn from the poorer half of the population and added a heavy-tailed step, $\mathbf{v}_i = \mathbf{x}_i + r F_i(\mathbf{x}_i - \mathbf{w}) + 0.005\,(1-\tau)\,\mathbf{L} \odot (\mathbf{u} - \mathbf{l})$, where each component of $\mathbf{L}$ is $a / |b|^{1/\beta}$ with $\beta = 1.5$, $b \sim \mathcal{N}(0,1)$ and $a \sim \mathcal{N}(0, \sigma_\beta^2)$, $\sigma_\beta = \left[\Gamma(1+\beta)\sin(\pi\beta/2) \big/ \left(\Gamma((1+\beta)/2)\,\beta\,2^{(\beta-1)/2}\right)\right]^{1/\beta}$.
 
@@ -253,15 +250,12 @@ def make_md(D):
     # ------------------------------------------------ pairwise and overall tests
     def wsent(S, tabno, what):
         return f"Table {tabno} ({what}): " + ", ".join(f"{a} {wtls(S, a)}" for a in A.REF) + ". "
-    wil = ("Tables 6 to 8 give the p-values of the two-sided Wilcoxon rank-sum test between CSNO and each reference algorithm, with the outcome at the 0.05 level: '+' when CSNO is significantly better, "
-           "'-' when it is significantly worse and '=' when the difference is not significant. The counts of +/=/- are as follows. "
+    wil = ("The Wilcoxon tests for single functions are shown in Tables 6 to 8, one table for each suite. Each cell holds the p-value and a symbol: '+' marks a significant advantage of CSNO, '-' a significant disadvantage and '=' no significant difference. Summed over the functions, the numbers of +/=/- are as follows. "
            + wsent(Sc, 6, "classical") + wsent(Se, 7, "CEC2017, D = 10") + wsent(S3, 8, "CEC2017, D = 30")
-           + "These are per-function tests without correction for multiplicity; with seven comparisons on each function, a few of the individual outcomes can be expected to be significant by chance, "
-             "so the tables should be read through their totals and not function by function. ")
-    fr = ("For the overall comparison, the Friedman test rejects the hypothesis of equal performance on the three suites "
+           + "No correction for multiple testing is applied here. Some of the many single outcomes will be significant by chance, and the totals are therefore more meaningful than any individual cell. ")
+    fr = ("Whole suites are compared with the Friedman test, which rejects equal performance in all three cases "
           f"(classical: chi-square = {Sc['friedman'][0]:.2f}, p = {Sc['friedman'][1]:.2E}; CEC2017 D = 10: chi-square = {Se['friedman'][0]:.2f}, p = {Se['friedman'][1]:.2E}; "
-          f"CEC2017 D = 30: chi-square = {S3['friedman'][0]:.2f}, p = {S3['friedman'][1]:.2E}). Table 9 gives the post-hoc comparison of CSNO, taken as control, with each reference algorithm, "
-          "using the z-statistic on the difference of mean ranks and the Holm step-down adjustment of the p-values. ")
+          f"CEC2017 D = 30: chi-square = {S3['friedman'][0]:.2f}, p = {S3['friedman'][1]:.2E}). Table 9 then compares the mean rank of CSNO with that of each other algorithm by a z-test with Holm-adjusted p-values. ")
 
     def holm_sent(label, S):
         H = A.holm_posthoc(S)
@@ -300,9 +294,8 @@ def make_md(D):
     b10, b30 = wtl(P10b, "SHADE"), wtl(P30b, "SHADE")
     c10, c30 = wtl(P10, "CSNO"), wtl(P30, "CSNO")
     s10, s30 = wtl(P10s, "SHADE"), wtl(P30s, "SHADE")
-    pop = ("All algorithms above use a population of 30. SHADE is normally run with a larger population, and the sensitivity study of Section 5.8 shows that CSNO also benefits from one when the budget is "
-           "$10{,}000 \\times D$. To avoid comparing against a handicapped reference, CSNO and SHADE were therefore also run with $N = 100$ (denoted CSNO-100 and SHADE-100) on CEC2017 with both dimensions, "
-           "with the same budgets. Table 10 summarises the four configurations. "
+    pop = ("A population of 30 is small for SHADE, and Section 5.8 will show that it is also small for CSNO at a budget of $10{,}000 \\times D$. A comparison at this size alone could put SHADE at a disadvantage. Both algorithms were therefore run again on CEC2017 with 100 individuals and unchanged budgets; "
+           "the resulting configurations are called CSNO-100 and SHADE-100. Table 10 compares them with the two original ones. "
            f"With $D = 10$, the larger population is significantly better than the smaller one on {c10[0]} functions and worse on {c10[2]} for CSNO, and better on {s10[0]} and worse on {s10[2]} for SHADE. "
            f"With $D = 30$ the corresponding figures are {c30[0]} and {c30[2]} for CSNO and {s30[0]} and {s30[2]} for SHADE. "
            f"The record of CSNO against SHADE (wins/ties/losses) is {b10[0]}/{b10[1]}/{b10[2]} with $N = 30$ and {a10[0]}/{a10[1]}/{a10[2]} with $N = 100$ for $D = 10$, "
@@ -318,8 +311,8 @@ def make_md(D):
     L = {a: wtl(Sa, a) for a in Sa["algs"][1:]}
     removed = ["no-harpoon", "no-net", "no-lure", "fixed-dose"]; added = ["plus-defence", "adaptive-count", "adaptive-gain", "first-version"]
     ph = lambda a: f"{a} ({L[a][0]} worse than the full method, {L[a][2]} better)"
-    abl = ("Eight variants were run to measure the contribution of each component. Four variants remove something from the method: one of the three toxins (no-harpoon, no-net, no-lure, the two remaining toxins being used with equal probability) "
-           "or the adaptation of dose and depth (fixed-dose, both memories frozen at 0.5). Four variants add the components of Section 3.5: the defensive toxin with equal probabilities for four toxins (plus-defence), "
+    abl = ("To find out what each component contributes, CSNO was compared with eight variants of itself. Four of them lack something: one of the three toxins (no-harpoon, no-net, no-lure, the two remaining toxins being used with equal probability) "
+           "or the adaptation of dose and depth (fixed-dose, both memories frozen at 0.5). The other four contain components of Section 3.5: the defensive toxin with equal probabilities for four toxins (plus-defence), "
            "the adaptive composition of Eq. (9) over the three toxins with the success-rate credit (adaptive-count) or the improvement credit (adaptive-gain), and the first version of the method, which had four toxins and the "
            f"success-rate credit (first-version). Table 11 gives the results. The full method is placed {ordinal(pos(Sa))} of nine by mean rank ({Sa['avg_rank'][0]:.2f}). "
            "For the variants that remove a component, the numbers of functions on which the variant is significantly worse and better than the full method are: " + "; ".join(ph(a) for a in removed) + ". "
@@ -335,7 +328,7 @@ def make_md(D):
     ac, ag = L["adaptive-count"], L["adaptive-gain"]
     abl += ("The two credit rules for the adaptive composition behave alike: neither the success-rate credit "
             f"({ac[0]} worse, {ac[1]} equivalent, {ac[2]} better than the fixed mixture) nor the improvement credit ({ag[0]}, {ag[1]}, {ag[2]}) gives an advantage over equal probabilities that would justify the extra mechanism and its two parameters. "
-            "Rewarding the size of the improvement instead of its frequency, which is the usual remedy when an operator that makes many small successful steps attracts too much probability, did not change this result. "
+            "It could be suspected that a credit based on the success rate favours operators that make many tiny steps. The improvement credit removes this effect, but the result is the same. "
             + ("Since at least one added component improves the method on balance in this table, the simplification is not fully supported and this is discussed in Section 7. " if addhelp else
                "The fixed three-toxin mixture is therefore retained as the method, and the defensive toxin and the adaptive composition are reported as negative results. "))
 
@@ -344,7 +337,7 @@ def make_md(D):
     sl = [(a,) + wtl(Sv, a) for a in Sv["algs"][1:]]
     clear = [a for a, w, t, l in sl if l - w >= 3]; clear_w = [a for a, w, t, l in sl if w - l >= 3]
     small = [a for a, w, t, l in sl if abs(l - w) < 3]
-    sens = ("The three parameters of CSNO were varied one at a time on twelve functions that cover the four categories of the suite: population size $N \\in \\{20, 50, 100\\}$, elite fraction $\\in \\{0.1, 0.4\\}$ and learning rate $c \\in \\{0.05, 0.30\\}$. "
+    sens = ("Twelve functions from all four categories were used to study the parameters. One parameter was changed at a time while the others kept their default: population size $N \\in \\{20, 50, 100\\}$, elite fraction $\\in \\{0.1, 0.4\\}$ and learning rate $c \\in \\{0.05, 0.30\\}$. "
             f"Table 12 gives the mean rank of each setting. The default is placed {ordinal(pos(Sv))} of eight (mean rank {Sv['avg_rank'][0]:.2f}); the best mean rank belongs to {Sv['algs'][int(np.argmin(Sv['avg_rank']))]} "
             f"({Sv['avg_rank'].min():.2f}) and the worst to {Sv['algs'][int(np.argmax(Sv['avg_rank']))]} ({Sv['avg_rank'].max():.2f}). Significant differences against the default on the twelve functions "
             "(+/=/-, '+' meaning that the default is better): " + ", ".join(f"{a}: {w}/{t}/{l}" for a, w, t, l in sl) + ". ")
@@ -359,8 +352,8 @@ def make_md(D):
     # ------------------------------------------------ time
     ttab, times = A.table_time(D, NEW, "Table 13. Mean wall-clock time per run in seconds on the CEC2017 suite (D = 10, 100,000 function evaluations).")
     fastest = min(times, key=times.get)
-    time_txt = (f"Table 13 lists the mean time per run on CEC2017 with $D = 10$. CSNO needs {times[NEW]:.3f} s per run of 100,000 evaluations, compared with {times[fastest]:.3f} s for the fastest algorithm ({fastest}). "
-                "The times were measured while several runs were executing in parallel on the same machine, with vectorised NumPy implementations of all algorithms; they depend on the machine and indicate the order of magnitude of the overhead only.")
+    time_txt = (f"The mean duration of one run on CEC2017 with $D = 10$ is given in Table 13. A run of CSNO with 100,000 evaluations takes {times[NEW]:.3f} s; the shortest time, {times[fastest]:.3f} s, is that of {fastest}. "
+                "All algorithms are vectorised with NumPy. Several runs were executed at the same time on the same machine, so the values show orders of magnitude and not exact costs.")
 
     # ------------------------------------------------ engineering
     eng = A.eng_design(D, NEW); algs = [NEW] + A.REF
@@ -377,8 +370,8 @@ def make_md(D):
                + f"Its final solution is feasible in {eng[pn]['nfeas']} of the 30 runs. "
                + (f"{nl(same)} reach{'es' if len(same) == 1 else ''} the same best cost to four significant digits. " if same else "No reference algorithm reaches the same best cost. "))
     common = [a for a in A.REF if all(a in s for s in same_all)]
-    es += ("These three problems are small, and the best values found coincide with those reported widely in the literature. "
-           + (f"{nl(common)} reach{'es' if len(common) == 1 else ''} them on all three problems as well, so the problems confirm that CSNO handles simple constraints through a penalty but they do not discriminate between the better algorithms. " if common else
+    es += ("All three problems are small. "
+           + (f"{nl(common)} reach{'es' if len(common) == 1 else ''} the same best cost as CSNO on every one of them. Judged by the best cost alone, the problems therefore do not separate the better algorithms; the means over 30 runs do so only for the pressure vessel. " if common else
               "They confirm that CSNO handles simple constraints through a penalty. "))
     erows = [["Spring", "d, D, N", ", ".join(f"{v:.6f}" for v in eng["Spring"]["x"]), f"{eng['Spring']['cost']:.7f}", f"{eng['Spring']['g'].max():.2E}"],
              ["Vessel", "Ts, Th, R, L", ", ".join(f"{v:.6f}" for v in eng["Vessel"]["x"]), f"{eng['Vessel']['cost']:.4f}", f"{eng['Vessel']['g'].max():.2E}"],
@@ -396,41 +389,39 @@ def make_md(D):
             f"{nl(sigb10)} with $D = 10$ and than {nl(sigb30)} with $D = 30$, and it is {shade_phrase} (Table 9). "
             f"Function by function, its record against SHADE is {w10[0]} wins, {w10[1]} ties and {w10[2]} losses with $D = 10$ and {w30[0]}, {w30[1]} and {w30[2]} with $D = 30$ at $N = 30$, "
             f"and {a10[0]}, {a10[1]}, {a10[2]} and {a30[0]}, {a30[1]}, {a30[2]} at $N = 100$ (Table 10). "
-            "SHADE dates from 2013 and has since been improved upon by several variants that are not included here, so these results place CSNO at the level of a well-established adaptive differential evolution "
-            "and do not by themselves show an advance over the current state of the art. The difference between the classical and the CEC2017 rankings is explained to a large extent by the position of the optimum (Section 5.1).\n\n"
-            "*Development history.* The method reported here is a simplification of a first version that had four toxins and an adaptive composition. An ablation study of that version showed that the variant with fixed probabilities "
-            "and the variant without the defensive toxin were each significantly better than the full method on more functions than they were worse. We first tested the hypothesis that the adaptive rule failed because it rewarded "
-            "the frequency of success instead of its size, by replacing the success-rate credit with an improvement credit; this did not help. The two components were then removed. "
+            "SHADE was published in 2013, and stronger descendants of it exist that we did not test. What the results support is that CSNO works as well as an established adaptive differential evolution; they do not show progress beyond the present state of the art. "
+            "The lower position on the classical functions is at least partly a consequence of where their optima lie (Section 5.1).\n\n"
+            "*Development history.* CSNO did not reach its present form in one step. The first version had four toxins whose probabilities were adapted during the run. When we removed its parts one at a time, two reduced variants, one with fixed probabilities and one without the defensive toxin, "
+            "won more functions against the full version than they lost. Our first explanation was that the adaptive rule counted successes and ignored their size. We therefore replaced the success-rate credit by an improvement credit, but the outcome did not change, and both components were dropped. "
             f"In the ablation study of the present version (Table 11) the first version is significantly worse than the present method on {fv[0]} functions and better on {fv[2]}. "
-            "This revision was decided on the CEC2017 functions with $D = 10$ only; the results on the classical functions, on CEC2017 with $D = 30$ and on the design problems were not used to make it, "
-            "although the first version had been run on them before.\n\n"
-            "In terms of mechanism, what remains is a differential evolution with three trial-vector generation strategies used with equal probability, one of which (the contracting net) is not a difference-vector mutation, "
-            "and with the success-weighted adaptation of $F$ and $CR$ known from JADE and SHADE but with a single memory cell and no external archive. The cone snail supplies the motivation and the vocabulary; the performance does not depend on it.\n\n"
+            "Only the CEC2017 functions with $D = 10$ guided this decision. The other test problems played no part in it, "
+            "although we had already seen the results of the first version on them.\n\n"
+            "Stripped of its metaphor, CSNO is a differential evolution that mixes three strategies in equal parts and learns $F$ and $CR$ in the manner of JADE and SHADE, with less memory and without an archive. Its least conventional element is the contracting net, "
+            "and this is also the element for which the ablation study found no benefit (Table 11). The cone snail was the starting point for the design, but it does not explain the performance.\n\n"
             "The study has the following limitations.\n\n"
             "- Dimensions above 30 were not examined.\n"
-            "- The design of CSNO and its default parameters were fixed using CEC2017 with $D = 10$ (see the development history), so the results on that suite are optimistic; the results with $D = 30$ are the cleaner test. The reference algorithms were run with their standard settings without tuning.\n"
+            "- The design of CSNO and its default parameters were fixed using CEC2017 with $D = 10$ (see the development history), so the results on that suite are optimistic; the results with $D = 30$ are the cleaner test. The reference algorithms were run with common settings and were not tuned.\n"
             "- SHADE was run with a short memory and a fixed p (Section 4), not with the exact settings of its original description.\n"
             "- The reference set does not include recent competition winners (for example L-SHADE variants, IMODE or CMA-ES variants).\n"
             "- All statistics are based on 30 runs; the per-function Wilcoxon tests are not corrected for multiplicity.\n"
             "- The sensitivity analysis varies one parameter at a time on twelve functions with $D = 10$; interactions between parameters were not studied.\n"
-            "- The engineering problems are small, are solved with a simple static penalty and do not discriminate between the better algorithms.\n"
+            "- The engineering problems are small, are solved with a simple static penalty and, by best cost, do not separate the better algorithms; on the pressure vessel CSNO is less reliable than DE and SHADE.\n"
             "- The biological description motivates the operators but is not a quantitative model of the animal.")
     fm10, fmed10 = len(firsts(Se, "ranks")), len(firsts(Se, "mranks"))
-    abstract = ("This paper proposes the Cone Snail Optimizer (CSNO), a population-based metaheuristic for continuous optimization motivated by the venom of predatory cone snails (*Conus* spp.). "
+    abstract = ("Cone snails (*Conus* spp.) catch their prey with a mixture of venom components and with strategies that differ between species. This paper uses these strategies as the model for a population-based method for continuous optimization, the Cone Snail Optimizer (CSNO). "
                 "Three variation operators represent three hunting strategies (a harpoon strike on an elite solution, a net that contracts around the elite centroid, and a lure that draws solutions from elsewhere in the population) "
-                "and are applied with equal probability, while the step size and the crossover rate are adapted from the improvements that they produce. In mechanism the method is a multi-operator adaptive differential evolution, and this relation is stated explicitly. "
+                "and are applied with equal probability; the step size and the crossover rate are learned from successful trials. Technically, CSNO is a multi-operator adaptive differential evolution. "
                 "CSNO is compared with PSO, DE, GWO, WOA, SCA, HHO and SHADE on 23 classical functions, on the CEC2017 suite with 10 and 30 dimensions and on three constrained design problems, with 30 runs per problem and equal evaluation budgets. "
                 f"On CEC2017 its Friedman mean rank is {Se['avg_rank'][0]:.2f} ({ordinal(pos(Se))} of eight) with 10 dimensions and {S3['avg_rank'][0]:.2f} ({ordinal(pos(S3))} of eight) with 30 dimensions; "
                 f"with 10 dimensions it has the best mean error on {fm10} functions and the best median on {fmed10}. After Holm-adjusted post-hoc tests CSNO is significantly better than {nl(sigb10)} with 10 dimensions and {nl(sigb30)} with 30 dimensions, "
                 f"and {shade_plain}; in per-function Wilcoxon tests its record against SHADE is {w10[0]}/{w10[1]}/{w10[2]} (wins/ties/losses) with 10 dimensions and {w30[0]}/{w30[1]}/{w30[2]} with 30, "
                 f"and {a10[0]}/{a10[1]}/{a10[2]} and {a30[0]}/{a30[1]}/{a30[2]} when both use a population of 100. "
-                "An ablation study shows that a defensive operator and an adaptive operator-selection rule, both part of an earlier version, do not improve the method and they were removed; these negative results are reported. "
-                "A parameter sensitivity study and the complete results, including the functions on which CSNO is outperformed, are given.")
-    concl = ("The Cone Snail Optimizer was presented as a set of explicit update rules: three trial-vector strategies used with equal probability and a success-weighted adaptation of the step size and the crossover rate. "
+                "CSNO is strongest on simple multimodal functions and weakest on some hybrid functions. An ablation study found no benefit from a defensive operator and an adaptive selection of operators that an earlier version contained, and both were removed.")
+    concl = ("This paper introduced the Cone Snail Optimizer, a multi-operator differential evolution in which three trial-vector strategies are used with equal probability and the step size and crossover rate are learned from successful trials. "
              f"With equal evaluation budgets and a population of 30 it was ranked {ordinal(pos(Se))} of eight algorithms on CEC2017 with 10 dimensions (mean rank {Se['avg_rank'][0]:.2f}), {ordinal(pos(S3))} with 30 dimensions ({S3['avg_rank'][0]:.2f}) "
              f"and {ordinal(pos(Sc))} on the 23 classical functions ({Sc['avg_rank'][0]:.2f}). It was significantly better than {nl(sigboth)} on CEC2017 in both dimensions and {shade_phrase} after correction for multiple comparisons, "
              f"with per-function records against SHADE of {w10[0]}/{w10[1]}/{w10[2]} and {w30[0]}/{w30[1]}/{w30[2]} at $N = 30$ and {a10[0]}/{a10[1]}/{a10[2]} and {a30[0]}/{a30[1]}/{a30[2]} at $N = 100$. "
-             "Two components of an earlier version, a defensive operator and an adaptive selection of the operators, were removed after an ablation study showed that they did not help. "
+             "With the larger population the two methods perform alike. The strengths of CSNO are the simple multimodal and, with 30 dimensions, the composition functions; its weaknesses are some hybrid functions and a design problem with discrete variables. A defensive operator and an adaptive selection of the operators, both taken from an earlier version, were removed because an ablation study found no benefit. "
              "Future work should test the method in 50 and 100 dimensions, compare it with recent competition winners, and examine whether a population size that depends on the budget, or its linear reduction, improves it further.")
     params_tab = A.md_table(["Parameter", "Value"], [["Population size N", "30 (100 in Section 5.6)"], ["Toxins", "3, equal probability"], ["Elite fraction", "0.2"], ["Memory learning rate c", "0.1"],
                                                     ["Initial mu_F, mu_CR", "0.5, 0.5"], ["Scale of the Cauchy / normal perturbation in Eq. (2)", "0.1 / 0.1"]],
@@ -448,6 +439,7 @@ def make_md(D):
                           holm_rows([("Classical", Sc), ("CEC2017, D = 10", Se), ("CEC2017, D = 30", S3)]),
                           f"Table 9. Post-hoc comparison after the Friedman test, with CSNO as control (mean ranks of CSNO: {Sc['avg_rank'][0]:.2f} classical, {Se['avg_rank'][0]:.2f} for D = 10, {S3['avg_rank'][0]:.2f} for D = 30). A positive z means that the reference algorithm has a higher (worse) mean rank than CSNO.")
 
+    I = interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, A.holm_posthoc)
     md = f"""---
 title: "Cone Snail Optimizer: A Three-Toxin Venom-Cocktail Metaheuristic with Success-Based Dose Adaptation for Global Optimization"
 ---
@@ -460,61 +452,77 @@ title: "Cone Snail Optimizer: A Three-Toxin Venom-Cocktail Metaheuristic with Su
 
 # 1. Introduction
 
-Many problems in engineering and science are posed as the minimisation of a function for which derivatives are unavailable or unreliable and which may be multimodal, non-separable or constrained. Population-based metaheuristics are widely used for such problems because they need only function values. Well-known examples are particle swarm optimization [@shami], differential evolution [@bilal; @ahmad], the grey wolf optimizer [@makhadmeh], the whale optimization algorithm [@nadimi], the sine cosine algorithm [@abualigah] and Harris hawks optimization [@alabool], and new methods continue to appear, for example the slime mould algorithm [@sma] and the hippopotamus optimization algorithm [@hippo]. Such methods are also adapted to discrete and applied problems, for example flexible job-shop scheduling with a hybrid of harmony search and the meerkat clan algorithm [@jawad] and biometric key generation with the crow search algorithm [@crow]. No optimizer can be best on all problems, which leaves room for methods with different search behaviour. At the same time, the rapid growth in the number of nature-inspired algorithms has been criticised, because some proposals differ from earlier methods in vocabulary more than in mechanism [@aranha; @camacho], and because several popular methods owe part of their reported success to benchmark functions whose optimum lies at the centre of the search domain [@kudela]. A new proposal should therefore describe its operators in plain mathematical terms, state how they relate to existing ones, show by ablation that each component is needed, and be tested on shifted and rotated problems against strong reference methods.
+Engineers and scientists often have to minimise a function that can be evaluated but not differentiated, and that has several local minima, interacting variables or constraints. Because they require nothing but function values, population-based metaheuristics have become a common tool in this situation. Particle swarm optimization [@shami] and differential evolution [@bilal; @ahmad] are the oldest of the methods considered in this paper; the grey wolf optimizer [@makhadmeh], the whale optimization algorithm [@nadimi], the sine cosine algorithm [@abualigah] and Harris hawks optimization [@alabool] came later, and the slime mould algorithm [@sma] and the hippopotamus optimization algorithm [@hippo] show that the stream of proposals has not stopped. The same ideas are carried over to discrete and applied tasks: harmony search has been combined with the meerkat clan algorithm to schedule flexible job shops [@jawad], and the crow search algorithm has been used to generate keys from biometric data [@crow].
 
-This paper takes its metaphor from predatory marine snails of the genus *Conus*. A cone snail does not rely on one toxin: its venom is a mixture of many peptides that act together, and different species use entirely different capture strategies [@ratibou; @yeung; @torres]. We translate this into a population-based optimizer in which three variation operators play the role of three hunting strategies and are used side by side, and in which the dose and the depth of injection are adjusted online from the improvement obtained on the objective function. A search of the literature and of public algorithm libraries carried out in November 2026 found optimizers based on the homing and mating of land snails [@shms] and on the motion of freshwater snails [@fso], and optimizers based on other striking predators such as the archerfish [@archer] and the mantis shrimp [@mantis], but none based on cone snails.
+Since no optimizer is best on every problem, a new search behaviour can still be useful. The field has nevertheless been criticised on two grounds. Some algorithms are new in their vocabulary only and repeat known mechanisms [@aranha; @camacho], and some owe good published results to test functions with the optimum in the middle of the search domain [@kudela]. We take from this criticism four requirements for our own proposal: the operators are written as equations and not as a story, their relation to known operators is declared, each component is tested by removing it, and the evaluation includes shifted and rotated functions as well as a strong adaptive competitor.
 
-The contributions of the paper are the following.
+The source of the metaphor is a marine predator, the cone snail (genus *Conus*). Its venom contains many peptides that act in combination, and the way in which prey is captured varies greatly from one species to another [@ratibou; @yeung; @torres]. In the optimizer proposed here, three variation operators stand for three of these hunting strategies and work side by side in one population, while the "dose" (step size) and the "depth of injection" (crossover rate) are learned from the improvements achieved. In November 2026 we searched the literature and public algorithm libraries for earlier uses of this animal. We found optimizers inspired by the homing and mating of land snails [@shms], by the movement of freshwater snails [@fso], and by other animals with a fast strike, namely the archerfish [@archer] and the mantis shrimp [@mantis], but none inspired by cone snails.
 
-- A new optimizer, CSNO, is defined by explicit update equations (Section 3), and its relation to multi-operator and adaptive differential evolution is stated (Section 2.2).
-- CSNO is evaluated on 23 classical functions, on the CEC2017 suite with 10 and 30 dimensions and on three constrained design problems against seven reference algorithms, among them the adaptive differential evolution SHADE, also with a population of 100, with equal evaluation budgets, 30 runs per problem, per-function Wilcoxon tests and a Friedman test with Holm-adjusted post-hoc comparisons (Sections 4 to 6).
-- An ablation study measures the contribution of each operator and of the parameter adaptation, and shows that two further components, a defensive operator and an adaptive selection of the operators, do not improve the method; these negative results and the resulting simplification are reported (Sections 3.5, 5.7 and 7).
+The paper makes three contributions.
 
-The rest of the paper is organised as follows. Section 2 describes the biological background and related algorithms. Section 3 presents the algorithm. Section 4 describes the experimental setup. Section 5 reports the benchmark results and Section 6 the engineering problems. Section 7 discusses the findings and their limitations, and Section 8 concludes.
+- It defines the Cone Snail Optimizer (CSNO) by explicit equations (Section 3) and places it within multi-operator and adaptive differential evolution (Section 2.2).
+- It evaluates CSNO against seven algorithms on 23 classical functions, on CEC2017 with 10 and 30 dimensions and on three constrained design problems. Budgets are equal, every experiment has 30 runs, the comparison with SHADE is repeated with a population of 100, and the statistical analysis covers single functions as well as whole suites (Sections 4 to 6).
+- It reports an ablation study in which two components of an earlier version, a defensive operator and an adaptive choice of operators, proved to be of no use. Both were removed, and the negative result is documented (Sections 3.5, 5.7 and 7).
+
+Section 2 gives the biological and algorithmic background, Section 3 the algorithm and Section 4 the experimental design. The results follow in Sections 5 and 6, where every table is accompanied by an interpretation. Section 7 discusses what can and cannot be concluded, and Section 8 closes the paper.
 
 # 2. Background
 
 ## 2.1 Biological inspiration
 
-Cone snails are carnivorous gastropods of tropical seas that feed on worms, on other molluscs or on fish. Prey is caught with a hollow radular tooth that is moved into an extensible proboscis and used like a harpoon and a hypodermic needle; the tooth carries venom into the prey and, in fish hunters, stays attached to the snail so that the paralysed prey can be reeled in. Each species produces a large set of small disulfide-rich peptides, the conotoxins, in a compartmentalised venom gland, and groups of toxins that act towards one physiological end point are known as cabals [@ratibou].
+Cone snails live in warm seas and hunt worms, molluscs or fish, depending on the species. Their weapon is a hollow tooth of the radula. It is passed into the proboscis, works like a small harpoon and a hypodermic needle at once, and delivers the venom; fish hunters keep hold of it and use it to pull in the paralysed prey. The venom is made in a compartmentalised gland and consists of numerous short peptides called conotoxins. Conotoxins that serve the same physiological purpose are commonly grouped into so-called cabals [@ratibou].
 
-Two observations from this literature are used here. First, the venom is a cocktail whose components act jointly, which suggests a set of complementary variation operators applied side by side and not a single operator. Second, capture strategies differ between species. Hook-and-line hunters strike a single prey with the harpoon. Net hunters such as *Conus geographus* engulf fish with a widely extended, net-like false mouth. They are thought to sedate the fish first by releasing toxins into the water, although this release has not been observed directly [@ratibou]; their venom contains mimetics of insulin and somatostatin that disturb the glucose balance of the prey [@yeung]. The venom of *Conus imperialis* contains small molecules that imitate the mating pheromones of marine worms and evoke mating behaviour in laboratory tests, which suggests that the snail uses them to lure its worm prey [@torres]. Each of these three strategies is mapped to one operator in Section 3. A third observation, that predation-evoked and defence-evoked venoms differ in composition [@ratibou], motivated a defensive operator and an adaptive composition in an earlier version of the method; both were removed after testing (Sections 3.5 and 5.7).
+For the design of an optimizer we use two features of this biology. One is the joint action of the venom components, which suggests several complementary operators in place of a single one. The other is the diversity of capture strategies, from which we take three. In the first, the snail strikes one individual with the harpoon. In the second, known from *Conus geographus*, the snail opens its false mouth like a net and engulfs several fish. It is assumed that toxins released into the water calm the fish beforehand, but direct evidence for this release is lacking [@ratibou]; what has been shown is that the venom contains imitations of insulin and somatostatin that upset the glucose balance of the prey [@yeung]. The third strategy is suggested for *Conus imperialis*: its venom contains small molecules resembling the mating pheromones of marine worms, and these molecules trigger mating behaviour in the laboratory, so that they may serve as a lure [@torres]. Section 3 turns each strategy into one operator.
+
+The literature also reports that venom used for defence differs from venom used for hunting [@ratibou]. This observation inspired a defensive operator and an adaptive venom composition in the first version of our method, which did not survive testing (Sections 3.5 and 5.7).
 
 ## 2.2 Related algorithms
 
-*Snail-inspired optimizers.* The nearest algorithms in terms of metaphor are the snail homing and mating search [@shms] and the freshwater snail optimizer [@fso]; both model locomotion and social behaviour of non-predatory snails. The former includes a love-dart step, but this belongs to mating; neither contains a model of venom or of prey capture.
+*Optimizers inspired by snails.* Two published algorithms are close to ours in theme. The snail homing and mating search [@shms] and the freshwater snail optimizer [@fso] imitate how snails move and interact. The first contains a step named after the love dart, which belongs to mating. Capture of prey and venom play no role in either of them.
 
-*Multi-operator differential evolution.* In terms of mechanism, CSNO belongs to the family of differential evolution algorithms that use several trial-vector generation strategies in one population. This idea has a long history: SaDE was the first to combine several mutation strategies with adaptive parameters in one run [@bajpai], CoDE generates three trial vectors for each individual with different strategies and keeps the best, and EPSDE draws strategies and parameter values from pools and stores the combinations that succeed [@chakraborty]. More recently, IMODE divides the population among several operators and gives more individuals to the operator that currently performs best [@imode], and related work selects the operator by a landscape indicator [@sallamland] or by reinforcement learning [@sallamrl]. The parameter adaptation of CSNO follows JADE and SHADE: its harpoon operator has the form of the current-to-pbest mutation without an archive, and its memories are updated from the successful parameter values, with a Lehmer mean for the step size; both families of parameter control are reviewed and compared by Tanabe and Fukunaga [@tanabe]. Relative to these methods CSNO is deliberately simple: it uses three strategies with fixed equal probabilities, of which one, a contraction around the elite centroid, is not a difference-vector mutation, and it keeps a single memory cell and no external archive.
+*Differential evolution with several operators.* In its mechanism CSNO is a differential evolution algorithm that maintains more than one strategy for generating trial vectors. Such algorithms have been studied for a long time. SaDE introduced the use of several mutation strategies together with adaptive parameters within one run [@bajpai]. CoDE creates three trial vectors per individual, each with another strategy, and retains the best of them; EPSDE assigns strategies and parameter values from pools and remembers the pairs that were successful [@chakraborty]. In IMODE the operators compete for a share of the population, and the most successful one receives the largest share [@imode]. Other authors base the choice on an indicator of the fitness landscape [@sallamland] or on reinforcement learning [@sallamrl].
 
-*Adaptive operator selection.* Choosing online which operator to apply is studied under the name adaptive operator selection, which separates a credit-assignment rule, defining the reward of an operator, from a selection rule, turning rewards into probabilities; Sharma et al. survey and unify the existing choices for both [@sharma], and recent work learns the selection policy by deep reinforcement learning [@tian]. Bajpai et al. note that a credit based on fitness gains can let one strategy collect too much reward early and crowd out the others [@bajpai]. An earlier version of CSNO contained a simple method of this kind (probability matching with a success-rate or an improvement credit). Section 5.7 shows that it did not improve on fixed equal probabilities in our experiments, and it is not part of the final method. We state these relationships explicitly because a new metaphor does not by itself constitute a new algorithm [@aranha; @camacho], and we include SHADE among the reference algorithms so that CSNO can be judged against its closest relative.
+The way in which CSNO learns its parameters comes from JADE and SHADE. The harpoon operator equals the current-to-pbest mutation without an archive, and the memories are updated from successful parameter values, using a Lehmer mean for the step size. Tanabe and Fukunaga review and benchmark these and other parameter control methods [@tanabe]. CSNO is simpler than the methods named above in three respects: its three strategies have fixed and equal probabilities, it has one memory cell for each parameter, and it has no archive. One of its strategies, the contraction around the elite centroid, is not built from difference vectors alone.
+
+*Adaptive operator selection.* The question of which operator to apply next has a literature of its own. A selection method of this kind needs a rule that assigns credit to the operators and a rule that converts credit into probabilities; Sharma et al. collect the known variants of both in one framework [@sharma], and Tian et al. replace the rules by a policy learned with deep reinforcement learning [@tian]. Bajpai et al. point to a weakness of credits based on fitness gains, namely that one strategy may collect most of the reward early and displace the rest [@bajpai]. The first version of CSNO used probability matching with two kinds of credit. In our experiments neither was better than equal probabilities (Section 5.7), and the final method does without them.
+
+These relations are stated in detail because a metaphor alone does not make an algorithm new [@aranha; @camacho]. For the same reason SHADE, the closest relative of CSNO, is among the reference algorithms.
 
 # 3. The proposed algorithm
 {MODEL}
 ### 3.6 Pseudo-code and parameters
 
-Algorithm 1 summarises the method and Table 1 lists its parameters. One iteration uses $N$ function evaluations.
+The complete procedure is given in Algorithm 1. It spends $N$ function evaluations per iteration. The parameters and the values used in this paper are listed in Table 1.
 
 ```
 {PSEUDO}
 ```
 
 {params_tab}
+{I[1]}
+
 ### 3.7 Computational complexity
 
-Initialisation requires $N$ function evaluations and $O(ND)$ operations. In each iteration the construction of the trial solutions costs $O(ND)$ operations and sorting the population to form the elite set costs $O(N \\log N)$. With a budget of $FE_{{\\max}}$ evaluations of cost $C_f$ each, the total cost is $O(FE_{{\\max}}(D + C_f))$, the same order as that of the reference algorithms used in this study.
+Creating and evaluating the first population takes $O(ND)$ operations and $N$ evaluations. After that, an iteration consists of building $N$ trial solutions, which takes $O(ND)$ operations, and of sorting the population to find the elite, which takes $O(N \\log N)$. If one evaluation costs $C_f$ and the budget is $FE_{{\\max}}$, the total is $O(FE_{{\\max}}(D + C_f))$. The reference algorithms have the same order.
 
 # 4. Experimental setup
 
-**Benchmark problems.** Because the ranking of algorithms depends on the chosen benchmark set [@piotrowski], three sets of problems are used. (i) The 23 classical benchmark functions F1-F23 that are widely used for new metaheuristics, for example in [@hippo]: seven unimodal functions (F1-F7) and six multimodal functions (F8-F13) with $D = 30$, and ten multimodal functions of fixed low dimension (F14-F23). (ii) The CEC2017 single-objective suite with $D = 10$ and $D = 30$ and search range $[-100, 100]^D$, in the Python implementation of Tilley [@cec17py]. It contains unimodal (F1, F3), simple multimodal (F4-F10), hybrid (F11-F20) and composition (F21-F30) functions, all shifted and most rotated; F2 is excluded, as is customary, because it was withdrawn from the suite. (iii) Three constrained engineering design problems (Section 6).
+**Test problems.** Since the choice of the benchmark set influences which algorithm appears best [@piotrowski], three different sets are used.
 
-**Budgets and repetitions.** Every algorithm is stopped by the number of function evaluations: 15,000 for each classical function and each design problem, and $10{{,}}000 \\times D$ for each CEC2017 function, that is, 100,000 for $D = 10$ and 300,000 for $D = 30$. Each algorithm is run 30 times on each problem with different random seeds. For CEC2017 the error $f(\\mathbf{{x}}) - f^{{*}}$ is reported and errors below 1E-08 are set to zero. For the classical functions the objective value is reported.
+- *Classical functions.* This is the set F1-F23 found in many papers on new metaheuristics, for example in [@hippo]. F1-F7 are unimodal and F8-F13 multimodal, all with $D = 30$; F14-F23 are multimodal with a small fixed dimension.
+- *CEC2017.* The suite is used with $D = 10$ and $D = 30$ on the domain $[-100, 100]^D$, in the Python implementation of Tilley [@cec17py]. Its functions are shifted, most of them are also rotated, and they fall into four categories: unimodal (F1, F3), simple multimodal (F4-F10), hybrid (F11-F20) and composition (F21-F30). F2 was withdrawn from the suite and is left out here, as in most studies.
+- *Design problems.* Three constrained problems from mechanical engineering are described in Section 6.
 
-**Reference algorithms.** Table 2 lists the seven reference algorithms with their settings, which are common choices in the literature; the cited works describe the algorithms. SHADE is used with a fixed p = 0.11 and a memory of 10 cells, whereas its original description draws p at random for each individual and uses a longer memory; its results here refer to this configuration. All algorithms use a population of 30 in the main experiments; because SHADE is normally run with a larger population, Section 5.6 repeats the comparison of CSNO and SHADE with a population of 100.
+**Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. The tables show objective values for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
+
+**Reference algorithms.** CSNO is compared with the seven algorithms of Table 2; the cited works describe them, and the settings are common choices. Our SHADE differs from its original description in two points: p is fixed at 0.11 and not drawn anew for each individual, and the memory has 10 cells and is thus shorter. All statements about SHADE in this paper refer to this configuration. The population size is 30 throughout, with one exception. SHADE is usually run with more individuals, and Section 5.6 therefore repeats its comparison with CSNO at a population of 100.
 
 {ref_tab}
-**Statistical analysis.** Following the guidelines of Carrasco et al. [@carrasco] and LaTorre et al. [@latorre], pairwise comparisons on each function use the two-sided Wilcoxon rank-sum test on the 30 final values at the 0.05 level. The overall comparison on a suite uses the Friedman test on the mean values per function, followed by a post-hoc comparison of CSNO with each reference algorithm with Holm-adjusted p-values. Ranks are assigned on the means at the printed precision, with average ranks for ties; medians are reported alongside the means.
+{I[2]}
 
-**Implementation.** All algorithms were implemented by the authors in Python with NumPy. The same evaluation counter is used for all algorithms, and the best value found is recorded at 50 equally spaced checkpoints of the budget to produce the convergence curves. Every run is seeded, and the code and the raw results accompany the paper.
+**Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in the tables, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
+
+**Software.** We wrote all algorithms in Python with NumPy. They share one evaluation counter, which also stores the best value at 50 equally spaced points of the budget for the convergence curves. Every run has a fixed seed, and the code is supplied together with the raw results.
 
 # 5. Results on benchmark functions
 
@@ -525,31 +533,45 @@ Initialisation requires $N$ function evaluations and $O(ND)$ operations. In each
 {bias_paragraph(Sc)}
 
 {A.table_meanstd(Sc, "Table 3. Results on the 23 classical functions (30 runs, 15,000 function evaluations). The best mean in each row is in bold; ranks are on the mean. The last two rows give the mean rank and the overall position.", NEW)}
+{I[3]}
+
 ## 5.2 CEC2017 with 10 dimensions
 
 {suite_paragraph(Se, 4, "the 29 CEC2017 functions with D = 10", CEC_GROUPS)}
 
 {A.table_meanstd(Se, "Table 4. Error values on the CEC2017 functions with D = 10 (30 runs, 100,000 function evaluations). C1 denotes CEC2017 F1, and so on. The best mean in each row is in bold; ranks are on the mean.", NEW)}
+{I[4]}
+
 ## 5.3 CEC2017 with 30 dimensions
 
 {suite_paragraph(S3, 5, "the 29 CEC2017 functions with D = 30", CEC_GROUPS)}
 
 {A.table_meanstd(S3, "Table 5. Error values on the CEC2017 functions with D = 30 (30 runs, 300,000 function evaluations). The best mean in each row is in bold; ranks are on the mean.", NEW)}
+{I[5]}
+
 ## 5.4 Statistical tests
 
 {wil}
 
+{A.table_wilcoxon(Sc, "Table 6. Wilcoxon rank-sum test of CSNO against each reference algorithm on the classical functions: p-value and outcome.", NEW)}
+{I[6]}
+
+{A.table_wilcoxon(Se, "Table 7. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 10: p-value and outcome.", NEW)}
+{I[7]}
+
+{A.table_wilcoxon(S3, "Table 8. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 30: p-value and outcome.", NEW)}
+{I[8]}
+
 {fr}
 
-{A.table_wilcoxon(Sc, "Table 6. Wilcoxon rank-sum test of CSNO against each reference algorithm on the classical functions: p-value and outcome.", NEW)}
-{A.table_wilcoxon(Se, "Table 7. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 10: p-value and outcome.", NEW)}
-{A.table_wilcoxon(S3, "Table 8. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 30: p-value and outcome.", NEW)}
 {holm_tab}
+{I[9]}
+
 ![Figure 1. Friedman mean ranks of the eight algorithms on the three benchmark suites.](fig/CSNO_rank.png){{width=6.3in}}
 
 ## 5.5 Convergence and distribution of the results
 
-Figure 2 shows the mean best value against the number of function evaluations on six classical functions, and Figures 3 and 4 the mean error on six CEC2017 functions that cover the four categories of the suite, with 10 and 30 dimensions. Figure 5 shows the distribution of the 30 final errors with 10 dimensions. The curves and box plots are drawn from the same runs as the tables.
+The tables show only the final values. How the algorithms arrive there can be seen in Figure 2 for six classical functions and in Figures 3 and 4 for six CEC2017 functions, chosen from all four categories, with 10 and 30 dimensions. The spread of the final errors with 10 dimensions is shown in Figure 5. All figures use the same runs as the tables.
 
 ![Figure 2. Mean convergence curves on six classical functions (30 runs).](fig/CSNO_conv_classical.png){{width=6.3in}}
 
@@ -564,29 +586,41 @@ Figure 2 shows the mean best value against the number of function evaluations on
 {pop}
 
 {tab_pop}
+{I[10]}
+
 ## 5.7 Ablation study
 
 {abl}
 
 {tab_abl}
+{I[11]}
+
 ## 5.8 Parameter sensitivity
 
 {sens}
 
 {tab_sens}
+{I[12]}
+
 ## 5.9 Running time
 
 {time_txt}
 
 {ttab}
+{I[13]}
+
 # 6. Engineering design problems
 
-Three constrained design problems that are common in the literature are solved: the tension/compression spring (three variables, four constraints), the pressure vessel (four variables, four constraints; the two thicknesses are rounded to multiples of 0.0625 in) and the welded beam (four variables, seven constraints) [@kumar]. Constraints are handled by a static penalty: the penalised objective is $f(\\mathbf{{x}}) + 10^{{6}}\\sum_k \\max(0, g_k(\\mathbf{{x}}))^2 + 10^{{3}} n_v$, where $n_v$ is the number of violated constraints. The same penalty, population size (30), budget (15,000 evaluations) and number of runs (30) are used for all algorithms.
+The last experiment concerns constraints. Three design problems that also belong to a published collection of real-world constrained problems [@kumar] are solved: the tension/compression spring (three variables, four constraints), the pressure vessel (four variables, four constraints; the two thicknesses are rounded to multiples of 0.0625 in) and the welded beam (four variables, seven constraints). A static penalty turns each of them into an unconstrained problem with the objective $f(\\mathbf{{x}}) + 10^{{6}}\\sum_k \\max(0, g_k(\\mathbf{{x}}))^2 + 10^{{3}} n_v$, where $n_v$ is the number of violated constraints. Penalty, population size (30), budget (15,000 evaluations) and number of runs (30) are the same for all algorithms. Table 14 gives the statistics of the final penalised cost and Table 15 the best designs of CSNO.
 
-{es}Table 14 gives the statistics of the penalised cost and Table 15 the best designs found by CSNO together with the largest constraint value.
+{es}
 
 {A.table_eng(D, NEW, "Table 14. Statistics of the final penalised cost on the engineering design problems (30 runs).")}
+{I[14]}
+
 {tab_design}
+{I[15]}
+
 # 7. Discussion and limitations
 
 {disc}
