@@ -522,7 +522,7 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 
 **Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in the tables, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
 
-**Software.** We wrote all algorithms in Python with NumPy. They share one evaluation counter, which also stores the best value at 50 equally spaced points of the budget for the convergence curves. Every run has a fixed seed, and the code is supplied together with the raw results.
+**Software.** We wrote all algorithms in Python with NumPy. They share one evaluation counter, which also stores the best value at 50 equally spaced points of the budget for the convergence curves. Every run has a fixed seed, and the code and the raw results are publicly available (see Data availability).
 
 # 5. Results on benchmark functions
 
@@ -629,7 +629,9 @@ The last experiment concerns constraints. Three design problems that also belong
 
 {concl}
 
-**Data and code availability.** A standalone Python implementation of CSNO (csno.py), a MATLAB translation (CSNO.m), the code of the reference algorithms and of all experiments, and the raw results of all runs accompany this paper as supplementary material.
+**Data availability.** The source code of CSNO in Python and MATLAB, the code of the reference algorithms and of all experiments, and the raw results of all runs are openly available in the GitHub repository at <https://github.com/Nadi-989/Cone>. The CEC2017 functions were computed with the public package cec2017-py [@cec17py]. No other data were used.
+
+**Acknowledgment.** The authors would like to thank Mustansiriyah University (<https://www.uomustansiriyah.edu.iq>), Baghdad, Iraq, for its support in the present work.
 
 **Conflict of interest.** [To be completed by the authors.]
 
