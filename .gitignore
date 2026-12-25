@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+ref.docx
+summary*.json
+log_*.txt
+done_*.txt

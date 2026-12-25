@@ -1,0 +1,20 @@
+Original (pre-2020) sources of the methods and benchmarks used in the paper.
+The manuscript cites recent reviews instead; restore any of these if a reviewer asks for the primary source.
+
+PSO      J. Kennedy, R. Eberhart, "Particle swarm optimization," Proc. IEEE ICNN'95, pp. 1942-1948, 1995.
+         M. Clerc, J. Kennedy, "The particle swarm - explosion, stability, and convergence in a multidimensional complex space," IEEE Trans. Evol. Comput. 6(1), 58-73, 2002.
+DE       R. Storn, K. Price, "Differential evolution - a simple and efficient heuristic for global optimization over continuous spaces," J. Global Optim. 11(4), 341-359, 1997.
+JADE     J. Zhang, A. C. Sanderson, "JADE: adaptive differential evolution with optional external archive," IEEE Trans. Evol. Comput. 13(5), 945-958, 2009.
+SHADE    R. Tanabe, A. Fukunaga, "Success-history based parameter adaptation for differential evolution," Proc. IEEE CEC 2013, pp. 71-78.
+GWO      S. Mirjalili, S. M. Mirjalili, A. Lewis, "Grey wolf optimizer," Adv. Eng. Softw. 69, 46-61, 2014.
+WOA      S. Mirjalili, A. Lewis, "The whale optimization algorithm," Adv. Eng. Softw. 95, 51-67, 2016.
+SCA      S. Mirjalili, "SCA: a sine cosine algorithm for solving optimization problems," Knowl.-Based Syst. 96, 120-133, 2016.
+HHO      A. A. Heidari et al., "Harris hawks optimization: algorithm and applications," Future Gener. Comput. Syst. 97, 849-872, 2019.
+23 functions   X. Yao, Y. Liu, G. Lin, "Evolutionary programming made faster," IEEE Trans. Evol. Comput. 3(2), 82-102, 1999.
+CEC2017  N. H. Awad, M. Z. Ali, J. J. Liang, B. Y. Qu, P. N. Suganthan, "Problem definitions and evaluation criteria for the CEC 2017 special session and competition on single objective real-parameter numerical optimization," Tech. Rep., NTU Singapore, 2016.
+Statistics     J. Derrac, S. Garcia, D. Molina, F. Herrera, Swarm Evol. Comput. 1(1), 3-18, 2011.
+Levy steps     R. N. Mantegna, Phys. Rev. E 49(5), 4677-4683, 1994.
+Penalties      C. A. Coello Coello, Comput. Methods Appl. Mech. Eng. 191(11-12), 1245-1287, 2002.
+No free lunch  D. H. Wolpert, W. G. Macready, IEEE Trans. Evol. Comput. 1(1), 67-82, 1997.
+Metaphor critique  K. Sorensen, Int. Trans. Oper. Res. 22(1), 3-18, 2015.
+Cone snail biology  B. M. Olivera et al., Science 249, 257-263, 1990; S. Dutertre et al., Nat. Commun. 5, 3521, 2014; H. Safavi-Hemami et al., PNAS 112(6), 1743-1748, 2015.

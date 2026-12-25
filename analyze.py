@@ -1,0 +1,232 @@
+"""Statistics, tables (Markdown) and figures for one proposed algorithm versus the reference set."""
+import pickle
+import numpy as np
+from scipy import stats
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import bench
+
+REF = ["PSO", "DE", "GWO", "WOA", "SCA", "HHO", "SHADE"]
+COL = {"PSO": "#1f77b4", "DE": "#2ca02c", "GWO": "#7f7f7f", "WOA": "#17becf", "SCA": "#bcbd22",
+       "HHO": "#9467bd", "SHADE": "#ff7f0e"}
+ZERO = 1e-8
+
+
+def load():
+    D = {}
+    for s in ("classical", "cec", "eng"):
+        D[s] = pickle.load(open(f"res_{s}.pkl", "rb"))
+    return D
+
+
+def fmt(v):
+    if v == 0:
+        return "0.00E+00"
+    return f"{v:.2E}"
+
+
+def _fopt(D, suite, pname):
+    return dict((p[0], p[2]) for p in D[suite]["meta"]["problems"])[pname]
+
+
+def values(D, suite, pname, alg):
+    f = D[suite]["res"][(pname, alg)]["finals"].copy()
+    if suite not in ("classical", "eng"):
+        f = f - _fopt(D, suite, pname)
+        f[f < ZERO] = 0.0
+    return f
+
+
+def curve(D, suite, pname, alg):
+    c = D[suite]["res"][(pname, alg)]["curves"].mean(0)
+    if suite not in ("classical", "eng"):
+        c = np.maximum(c - _fopt(D, suite, pname), ZERO)
+    return c
+
+
+def suite_stats(D, suite, new, REF=REF):
+    """Per-function mean/median/std/rank, Wilcoxon outcomes and Friedman test for [new] + REF."""
+    algs = [new] + list(REF)
+    names = [p[0] for p in D[suite]["meta"]["problems"]]
+    mean = np.array([[values(D, suite, n, a).mean() for a in algs] for n in names])
+    std = np.array([[values(D, suite, n, a).std(ddof=1) for a in algs] for n in names])
+    best = np.array([[values(D, suite, n, a).min() for a in algs] for n in names])
+    median = np.array([[np.median(values(D, suite, n, a)) for a in algs] for n in names])
+    key = np.array([[float(f"{m:.2E}") for m in row] for row in mean])     # ties are decided at the printed precision
+    ranks = np.array([stats.rankdata(r, method="average") for r in key])
+    mkey = np.array([[float(f"{m:.2E}") for m in row] for row in median])
+    mranks = np.array([stats.rankdata(r, method="average") for r in mkey])
+    wil = {}
+    for a in algs[1:]:
+        out = []
+        for n in names:
+            x, y = values(D, suite, n, new), values(D, suite, n, a)
+            if np.allclose(x, y) or (x.std() == 0 and y.std() == 0 and x[0] == y[0]):
+                out.append((1.0, "="))
+                continue
+            pv = stats.mannwhitneyu(x, y, alternative="two-sided").pvalue
+            if pv >= 0.05:
+                out.append((pv, "="))
+            else:
+                # direction: which sample tends to be smaller (better)
+                u_less = stats.mannwhitneyu(x, y, alternative="less").pvalue
+                out.append((pv, "+" if u_less < 0.05 else "-"))
+        wil[a] = out
+    if len(algs) >= 3:
+        fr = stats.friedmanchisquare(*[key[:, j] for j in range(len(algs))])
+        friedman = (float(fr.statistic), float(fr.pvalue))
+    else:
+        friedman = (float("nan"), float("nan"))
+    return dict(algs=algs, names=names, mean=mean, std=std, best=best, median=median, ranks=ranks, mranks=mranks,
+                wil=wil, friedman=friedman, avg_rank=ranks.mean(0))
+
+
+def holm_posthoc(S):
+    """Friedman post-hoc with the first algorithm as control: z-test on mean ranks, Holm step-down adjustment."""
+    k = len(S["algs"]); n = len(S["names"])
+    se = np.sqrt(k * (k + 1) / (6.0 * n))
+    z = (S["avg_rank"][1:] - S["avg_rank"][0]) / se
+    p = 2 * stats.norm.sf(np.abs(z))
+    order = np.argsort(p); adj = np.empty_like(p); run = 0.0
+    for i, j in enumerate(order):
+        run = max(run, min(1.0, (len(p) - i) * p[j])); adj[j] = run
+    return [(S["algs"][j + 1], float(z[j]), float(p[j]), float(adj[j])) for j in range(len(p))]
+
+
+def md_table(header, rows, caption):
+    s = "| " + " | ".join(header) + " |\n" + "|" + "|".join(["---"] * len(header)) + "|\n"
+    for r in rows:
+        s += "| " + " | ".join(r) + " |\n"
+    return s + f"\n: {caption}\n\n"
+
+
+def table_meanstd(S, caption, new):
+    rows = []
+    for i, n in enumerate(S["names"]):
+        b = np.min([float(f"{m:.2E}") for m in S["mean"][i]])
+        rm = [n, "Mean"] + [("**" + fmt(m) + "**") if float(f"{m:.2E}") == b else fmt(m) for m in S["mean"][i]]
+        rmed = ["", "Median"] + [fmt(v) for v in S["median"][i]]
+        rs = ["", "Std"] + [fmt(v) for v in S["std"][i]]
+        rk = ["", "Rank"] + [f"{r:g}" for r in S["ranks"][i]]
+        rows += [rm, rmed, rs, rk]
+    rows.append(["Avg. rank", ""] + [f"{r:.2f}" for r in S["avg_rank"]])
+    order = stats.rankdata(S["avg_rank"], method="min")
+    rows.append(["Overall", ""] + [f"{int(r)}" for r in order])
+    return md_table(["Fn", ""] + S["algs"], rows, caption)
+
+
+def table_wilcoxon(S, caption, new):
+    R = S["algs"][1:]
+    rows = []
+    for i, n in enumerate(S["names"]):
+        rows.append([n] + [f"{S['wil'][a][i][0]:.2E} ({S['wil'][a][i][1]})" for a in R])
+    rows.append(["+ / = / −"] + [wtl(S, a) for a in R])
+    return md_table(["Fn"] + [f"vs {a}" for a in R], rows, caption)
+
+
+def wtl(S, a):
+    o = [x[1] for x in S["wil"][a]]
+    return f"{o.count('+')} / {o.count('=')} / {o.count('-')}"
+
+
+def wtl_counts(S, a, idx=None):
+    o = [x[1] for k, x in enumerate(S["wil"][a]) if idx is None or k in idx]
+    return o.count("+"), o.count("="), o.count("-")
+
+
+def table_eng(D, new, caption):
+    algs = [new] + REF
+    rows = []
+    for pn in ("Spring", "Vessel", "Beam"):
+        for lab, fn in (("Best", np.min), ("Mean", np.mean), ("Worst", np.max), ("Std", lambda v: np.std(v, ddof=1))):
+            rows.append([pn if lab == "Best" else "", lab] + [f"{fn(D['eng']['res'][(pn, a)]['finals']):.6g}" for a in algs])
+    return md_table(["Problem", ""] + algs, rows, caption)
+
+
+def eng_design(D, new):
+    out = {}
+    for pn in ("Spring", "Vessel", "Beam"):
+        r = D["eng"]["res"][(pn, new)]
+        j = int(np.argmin(r["finals"]))
+        x = r["xs"][j].copy()
+        if pn == "Vessel":
+            x[0] = np.round(x[0] / 0.0625) * 0.0625; x[1] = np.round(x[1] / 0.0625) * 0.0625
+        cost, G = bench.RAW[pn](x[None, :])
+        out[pn] = dict(x=x, cost=float(cost[0]), g=G[:, 0], feasible=bool(np.all(G[:, 0] <= 1e-9)),
+                       nfeas=int(sum(bench.RAW[pn](np.atleast_2d(xx))[1].max() <= 1e-9 for xx in r["xs"])))
+    return out
+
+
+def table_time(D, new, caption):
+    algs = [new] + REF
+    names = [p[0] for p in D["cec"]["meta"]["problems"]]
+    t = [np.mean([D["cec"]["res"][(n, a)]["time"] for n in names]) for a in algs]
+    return md_table(algs, [[f"{x:.3f}" for x in t]], caption), dict(zip(algs, t))
+
+
+# ----------------------------------------------------------------------------- figures
+def _title(suite, fn):
+    return fn if suite == "classical" else "CEC2017 F" + fn[1:]
+
+
+def fig_conv(D, suite, new, fns, path):
+    budget = D[suite]["meta"]["budget"]
+    x = np.arange(1, 51) * (budget // 50)
+    fig, axs = plt.subplots(2, 3, figsize=(11, 6.2))
+    for ax, fn in zip(axs.ravel(), fns):
+        allv = []
+        for a in REF:
+            c = curve(D, suite, fn, a); allv.append(c)
+            ax.plot(x, c, color=COL[a], lw=1.1, label=a)
+        c = curve(D, suite, fn, new); allv.append(c)
+        ax.plot(x, c, color="#d62728", lw=2.2, label=new)
+        allv = np.array(allv)
+        if suite != "classical" or allv.min() > 0:
+            ax.set_yscale("log")
+        elif allv.min() >= 0:
+            ax.set_yscale("symlog", linthresh=max(1e-300, allv[allv > 0].min() if (allv > 0).any() else 1e-12))
+        ax.set_title(_title(suite, fn), fontsize=10)
+        ax.set_xlabel("Function evaluations", fontsize=8)
+        ax.set_ylabel("Mean best value" if suite == "classical" else "Mean error", fontsize=8)
+        ax.tick_params(labelsize=7); ax.grid(alpha=0.3, lw=0.4)
+    h, l = axs[0, 0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=8, fontsize=8, frameon=False)
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.savefig(path, dpi=200); plt.close(fig)
+
+
+def fig_box(D, suite, new, fns, path):
+    algs = [new] + REF
+    fig, axs = plt.subplots(2, 3, figsize=(11, 6.2))
+    for ax, fn in zip(axs.ravel(), fns):
+        data = [values(D, suite, fn, a) for a in algs]
+        bp = ax.boxplot(data, patch_artist=True, widths=0.6, flierprops=dict(markersize=2.5))
+        for k, b in enumerate(bp["boxes"]):
+            b.set_facecolor("#d62728" if k == 0 else COL[algs[k]]); b.set_alpha(0.75)
+        for m in bp["medians"]:
+            m.set_color("black")
+        ax.set_xticklabels(algs, rotation=45, fontsize=7)
+        mn = min(d.min() for d in data)
+        if mn > 0:
+            ax.set_yscale("log")
+        elif mn == 0 and max(d.max() for d in data) > 0:
+            pos = np.concatenate(data); pos = pos[pos > 0]
+            ax.set_yscale("symlog", linthresh=pos.min())
+        ax.set_title(_title(suite, fn), fontsize=10)
+        ax.tick_params(axis="y", labelsize=7); ax.grid(alpha=0.3, lw=0.4, axis="y")
+    fig.tight_layout(); fig.savefig(path, dpi=200); plt.close(fig)
+
+
+def fig_rank(panels, new, path):
+    """panels: list of (S, title)."""
+    fig, axs = plt.subplots(1, len(panels), figsize=(4.4 * len(panels), 3.3))
+    for ax, (S, t) in zip(np.atleast_1d(axs), panels):
+        o = np.argsort(S["avg_rank"])
+        algs = [S["algs"][k] for k in o]
+        ax.barh(algs[::-1], S["avg_rank"][o][::-1], color=["#d62728" if a == new else "#8c8c8c" for a in algs[::-1]])
+        for y, v in enumerate(S["avg_rank"][o][::-1]):
+            ax.text(v + 0.05, y, f"{v:.2f}", va="center", fontsize=8)
+        ax.set_xlabel("Friedman mean rank (lower is better)", fontsize=8); ax.set_title(t, fontsize=10)
+        ax.tick_params(labelsize=8); ax.set_xlim(0, 8.8)
+    fig.tight_layout(); fig.savefig(path, dpi=200); plt.close(fig)
