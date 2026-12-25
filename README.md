@@ -46,3 +46,4 @@ Every run is seeded, so the results are reproduced exactly. The environment vari
 | `analyze.py`, `docx_utils.py`, `interpret.py`, `build_paper.py` | statistics, tables, figures, interpretation of the tables and the paper |
 | `csno_pkg/` | standalone Python and MATLAB implementations |
 | `ORIGINAL_REFERENCES.txt` | primary (pre-2020) sources of the methods and benchmarks |
+| `pvalues.csv` | p-values of all Wilcoxon tests and effect sizes A in full precision |

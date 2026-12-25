@@ -2,6 +2,7 @@
 """Interpretation paragraphs that follow the tables. Numbers are read from the statistics; the wording was
 written for the complete experiment (30 runs), so nothing is printed when the results differ from it."""
 import numpy as np
+from analyze import effects
 
 
 def interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, holm):
@@ -32,6 +33,8 @@ def interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, holm):
     sd = lambda x: np.std(x, ddof=1)
     pairs = {(round(x[0] / 0.0625), round(x[1] / 0.0625)) for x in D["eng"]["res"][("Vessel", "CSNO")]["xs"]}
     hit = lambda a: int(np.sum(D["eng"]["res"][("Vessel", a)]["finals"] < 6060))
+    med = lambda suite, S, a: f"{np.median(effects(D, suite, S, a)):.2f}"
+    ef = lambda suite, S, a, n: f"{effects(D, suite, S, a)[S['names'].index(n)]:.2f}"
     T = {}
     T[1] = ("Only three entries of Table 1 are free choices in practice: the population size, the elite fraction and the learning rate. The remaining ones are initial values and noise scales taken over from JADE-type parameter control. "
             "How much the results depend on the three free choices is examined in Table 12.")
@@ -52,10 +55,11 @@ def interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, holm):
             f"On the hybrid functions F13 and F18 the mean errors of CSNO ({v(S3, 'C13')} and {v(S3, 'C18')}) exceed those of SHADE ({v(S3, 'C13', 'SHADE')} and {v(S3, 'C18', 'SHADE')}) by one to two orders of magnitude. "
             f"The first place in the mean rank ({S3['avg_rank'][0]:.2f}) therefore reflects many moderate gains, not uniform superiority: on nine of its thirteen significant wins the mean error of SHADE is less than 50 per cent larger, whereas the losses on F13 and F18 are far greater. For problems that resemble the hybrid functions SHADE is the safer choice on this evidence.")
     T[6] = (f"The losses in Table 6 are concentrated. All eleven losses against HHO occur on F1 to F11, and the ten losses against GWO fall on the nine functions with the optimum at the origin and on F5. From F12 onwards CSNO is never significantly worse than GWO, WOA or HHO. "
-            f"Against SHADE the ten low-dimensional functions are all ties ({w(Sc, F(14, 23))}), and the eight losses come from the 30-dimensional functions. Under a short budget SHADE is thus the faster of the two adaptive methods on this set.")
+            f"Against SHADE the ten low-dimensional functions are all ties ({w(Sc, F(14, 23))}), and the eight losses come from the 30-dimensional functions. The effect sizes show how clear these losses are: on F4 and F11, for example, A is {ef('classical', Sc, 'SHADE', 'F4')} and {ef('classical', Sc, 'SHADE', 'F11')}. Under a short budget SHADE is thus the faster of the two adaptive methods on this set.")
     T[7] = ("Table 7 divides the reference algorithms into two groups. Against GWO, WOA, SCA, HHO and PSO the outcome is one-sided: in 145 comparisons CSNO loses once, to SCA on F21. Against the two differential evolution methods the outcome is mixed. DE is significantly better on F6, F27 and F29, and SHADE wins as often as it loses. "
-            "All wins against SHADE are on simple multimodal and composition functions and none is on a hybrid function, while half of the losses are on hybrid functions. The equal totals thus hide different profiles, and the better choice between the two depends on the type of problem.")
-    T[8] = (f"With 30 dimensions (Table 8) CSNO no longer loses to DE on any function, and its only loss against the five other non-adaptive methods is to PSO on F3. Against SHADE the balance moves from 8/13/8 to {w(S3, S3['names'])}. All five losses are on the unimodal functions F1 and F3 and on the hybrid functions F12, F13 and F18, "
+            "All wins against SHADE are on simple multimodal and composition functions and none is on a hybrid function, while half of the losses are on hybrid functions. The equal totals thus hide different profiles, and the better choice between the two depends on the type of problem. "
+            f"The median effect size tells the same story: it is {med('cec', Se, 'WOA')} against WOA and {med('cec', Se, 'GWO')} against GWO, that is, nearly every run of CSNO is better, but only {med('cec', Se, 'DE')} against DE and {med('cec', Se, 'SHADE')} against SHADE.")
+    T[8] = (f"With 30 dimensions (Table 8) CSNO no longer loses to DE on any function, and its only loss against the five other non-adaptive methods is to PSO on F3. Against SHADE the balance moves from 8/13/8 to {w(S3, S3['names'])}. The median of A against SHADE is {med('d30', S3, 'SHADE')}, a moderate advantage, whereas it is {med('d30', S3, 'DE')} against DE. The five losses to SHADE concern two unimodal functions (F1, F3) and three hybrid ones (F12, F13, F18), "
             "which confirms the pattern of Table 5 with a test that is not sensitive to a few extreme runs.")
     T[9] = (f"Table 9 answers a different question from Tables 6 to 8, namely whether the average position over a whole suite differs. On the classical functions only the difference from SCA is significant, so the position of CSNO relative to the other six algorithms on that set is not supported statistically. "
             f"On CEC2017 the comparison with DE changes with the dimension: it is not significant with D = 10 (adjusted p = {H['10']['DE'][1]:.2f}) and significant with D = 30 (adjusted p = {H['30']['DE'][1]:.3f}). The z-values for SHADE stay close to zero ({H['10']['SHADE'][0]:+.2f} and {H['30']['SHADE'][0]:+.2f}). "

@@ -116,13 +116,36 @@ def table_meanstd(S, caption, new):
     return md_table(["Fn", ""] + S["algs"], rows, caption)
 
 
-def table_wilcoxon(S, caption, new):
+def effect_size(x, y):
+    """A = P(x < y) + 0.5 P(x = y): probability that a run of the first algorithm ends lower (better) than one of the second."""
+    if np.allclose(x, y):
+        return 0.5
+    d = np.asarray(x)[:, None] - np.asarray(y)[None, :]
+    return float((d < 0).mean() + 0.5 * (d == 0).mean())
+
+
+def effects(D, suite, S, a):
+    return np.array([effect_size(values(D, suite, n, S["algs"][0]), values(D, suite, n, a)) for n in S["names"]])
+
+
+def table_effect(D, suite, S, caption):
+    """Effect size A with the outcome of the Wilcoxon rank-sum test."""
     R = S["algs"][1:]
-    rows = []
-    for i, n in enumerate(S["names"]):
-        rows.append([n] + [f"{S['wil'][a][i][0]:.2E} ({S['wil'][a][i][1]})" for a in R])
+    E = {a: effects(D, suite, S, a) for a in R}
+    rows = [[n] + [f"{E[a][i]:.2f} {'−' if S['wil'][a][i][1] == '-' else S['wil'][a][i][1]}" for a in R] for i, n in enumerate(S["names"])]
+    rows.append(["Median A"] + [f"{np.median(E[a]):.2f}" for a in R])
     rows.append(["+ / = / −"] + [wtl(S, a) for a in R])
-    return md_table(["Fn"] + [f"vs {a}" for a in R], rows, caption)
+    return md_table(["Function"] + R, rows, caption)
+
+
+def write_pvalues(D, suites, path):
+    """All p-values and effect sizes in full precision."""
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("suite,function,algorithm,p_value,effect_size_A,outcome\n")
+        for label, suite, S in suites:
+            for a in S["algs"][1:]:
+                for n, (p, o), e in zip(S["names"], S["wil"][a], effects(D, suite, S, a)):
+                    fh.write(f"{label},{n},{a},{p:.6e},{e:.6f},{o}\n")
 
 
 def wtl(S, a):

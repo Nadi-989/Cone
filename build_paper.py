@@ -133,12 +133,16 @@ def bias_paragraph(Sc):
             f"For CSNO the corresponding figures are {zr[0]:.2f} and {orr[0]:.2f}. The optima of the CEC2017 functions are shifted away from the centre, so these functions give the more reliable comparison.")
 
 
+def fp(p):
+    return f"{p:.3f}" if p >= 0.001 else "< 0.001"
+
+
 def holm_rows(suites):
     rows = []
     for label, S in suites:
         for a, z, p, padj in A.holm_posthoc(S):
             verdict = "not significant" if padj >= 0.05 else ("CSNO better" if z > 0 else "CSNO worse")
-            rows.append([label, a, f"{S['avg_rank'][S['algs'].index(a)]:.2f}", f"{z:+.2f}", f"{p:.2E}", f"{padj:.2E}", verdict])
+            rows.append([label, a, f"{S['avg_rank'][S['algs'].index(a)]:.2f}", f"{z:+.2f}", fp(p), fp(padj), verdict])
             label = ""
     return rows
 
@@ -241,6 +245,7 @@ PSEUDO = """Algorithm 1. Cone Snail Optimizer (CSNO)
 def make_md(D):
     Sc = A.suite_stats(D, "classical", NEW); Se = A.suite_stats(D, "cec", NEW); S3 = A.suite_stats(D, "d30", NEW)
     six = ["C1", "C5", "C10", "C12", "C21", "C30"]
+    A.write_pvalues(D, [("classical", "classical", Sc), ("cec2017_d10", "cec", Se), ("cec2017_d30", "d30", S3)], "pvalues.csv")
     A.fig_rank([(Sc, "23 classical functions"), (Se, "CEC2017, D = 10"), (S3, "CEC2017, D = 30")], NEW, "fig/CSNO_rank.png")
     A.fig_conv(D, "classical", NEW, ["F1", "F5", "F8", "F9", "F12", "F21"], "fig/CSNO_conv_classical.png")
     A.fig_conv(D, "cec", NEW, six, "fig/CSNO_conv_cec10.png")
@@ -250,7 +255,8 @@ def make_md(D):
     # ------------------------------------------------ pairwise and overall tests
     def wsent(S, tabno, what):
         return f"Table {tabno} ({what}): " + ", ".join(f"{a} {wtls(S, a)}" for a in A.REF) + ". "
-    wil = ("The Wilcoxon tests for single functions are shown in Tables 6 to 8, one table for each suite. Each cell holds the p-value and a symbol: '+' marks a significant advantage of CSNO, '-' a significant disadvantage and '=' no significant difference. Summed over the functions, the numbers of +/=/- are as follows. "
+    wil = ("Tables 6 to 8, one for each suite, compare CSNO with every other algorithm on single functions. With 30 runs on each side the p-value has a lower limit that is reached as soon as the two samples do not overlap, so it cannot show how large a clear difference is. "
+           "The tables therefore give the effect size A defined in Section 4, followed by the outcome of the Wilcoxon test: '+' if CSNO is significantly better, '-' if it is significantly worse and '=' otherwise. The p-values themselves are in the file pvalues.csv of the repository. Summed over the functions, the numbers of +/=/- are as follows. "
            + wsent(Sc, 6, "classical") + wsent(Se, 7, "CEC2017, D = 10") + wsent(S3, 8, "CEC2017, D = 30")
            + "No correction for multiple testing is applied here. Some of the many single outcomes will be significant by chance, and the totals are therefore more meaningful than any individual cell. ")
     fr = ("Whole suites are compared with the Friedman test, which rejects equal performance in all three cases "
@@ -260,7 +266,7 @@ def make_md(D):
     def holm_sent(label, S):
         H = A.holm_posthoc(S)
         b = [a for a, z, p, pa in H if pa < 0.05 and z > 0]; w = [a for a, z, p, pa in H if pa < 0.05 and z < 0]; n = [a for a, z, p, pa in H if pa >= 0.05]
-        return (f"On {label}, CSNO is significantly better than {nl(b)}" + (f", significantly worse than {nl(w)}" if w else "") + f", and not significantly different from {nl(n)}. ")
+        return (f"For {label}, the adjusted p-value falls below 0.05 in favour of CSNO against {nl(b)}" + (f" and to its disadvantage against {nl(w)}" if w else "") + f", whereas no difference can be shown for {nl(n)}. ")
     fr += holm_sent("the classical functions", Sc) + holm_sent("CEC2017 with D = 10", Se) + holm_sent("CEC2017 with D = 30", S3)
 
     def shade_sig(S):
@@ -520,7 +526,7 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 {ref_tab}
 {I[2]}
 
-**Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in the tables, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
+**Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. The size of a difference is expressed by the effect size A, also known as the Vargha-Delaney measure: the proportion of all 30 × 30 pairs of runs in which CSNO has the lower value, with ties counted as one half. A = 1 means that every run of CSNO is better than every run of the other algorithm, A = 0.5 that neither is preferable, and A = 0 that every run is worse. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in the tables, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
 
 **Software.** We wrote all algorithms in Python with NumPy. They share one evaluation counter, which also stores the best value at 50 equally spaced points of the budget for the convergence curves. Every run has a fixed seed, and the code and the raw results are publicly available (see Data availability).
 
@@ -553,13 +559,13 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 
 {wil}
 
-{A.table_wilcoxon(Sc, "Table 6. Wilcoxon rank-sum test of CSNO against each reference algorithm on the classical functions: p-value and outcome.", NEW)}
+{A.table_effect(D, "classical", Sc, "Table 6. Classical functions: how often a run of CSNO ends better than a run of the algorithm named in the column (effect size A), and whether the difference is significant (+, −) or not (=).")}
 {I[6]}
 
-{A.table_wilcoxon(Se, "Table 7. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 10: p-value and outcome.", NEW)}
+{A.table_effect(D, "cec", Se, "Table 7. Effect size A and significance for CEC2017 in 10 dimensions; notation as in Table 6.")}
 {I[7]}
 
-{A.table_wilcoxon(S3, "Table 8. Wilcoxon rank-sum test of CSNO against each reference algorithm on the CEC2017 functions with D = 30: p-value and outcome.", NEW)}
+{A.table_effect(D, "d30", S3, "Table 8. Effect size A and significance for CEC2017 in 30 dimensions; notation as in Table 6.")}
 {I[8]}
 
 {fr}
