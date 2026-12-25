@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Build the CSNO paper (.docx) from the raw results: statistics, tables, figures and text."""
-import os, json, pickle, subprocess
+import os, re, json, pickle, subprocess
 import numpy as np
 from scipy import stats
 import analyze as A
@@ -595,6 +595,9 @@ Three constrained design problems that are common in the literature are solved: 
 
 %%REFS%%
 """
+    # simple inline values are written as text, so that every viewer shows them
+    md = re.sub(r"\$([NDc]) = ([\d.]+)\$", r"*\1* = \2", md)
+    md = md.replace(r"$10{,}000 \times D$", "10,000 × *D*").replace("$N$", "*N*").replace("$F$", "*F*").replace("$CR$", "*CR*")
     md, order = W.resolve_citations(md, REFS)
     summary = dict(rank_classical=float(Sc["avg_rank"][0]), pos_classical=pos(Sc), rank_d10=float(Se["avg_rank"][0]), pos_d10=pos(Se), rank_d30=float(S3["avg_rank"][0]), pos_d30=pos(S3),
                    vs_shade_d10=w10, vs_shade_d30=w30, n100_vs_shade100_d10=a10, n100_vs_shade100_d30=a30,

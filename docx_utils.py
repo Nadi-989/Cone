@@ -95,6 +95,32 @@ def set_cell_borders(table):
     tblPr.append(borders)
 
 
+def _mark_size(par, size):
+    ppr = par._p.get_or_add_pPr()
+    rpr = ppr.find(qn("w:rPr"))
+    if rpr is None:
+        rpr = OxmlElement("w:rPr"); ppr.append(rpr)
+    sz = OxmlElement("w:sz"); sz.set(qn("w:val"), str(int(size * 2))); rpr.append(sz)
+
+
+def _no_border(cell, edge):
+    tcpr = cell._tc.get_or_add_tcPr()
+    b = tcpr.find(qn("w:tcBorders"))
+    if b is None:
+        b = OxmlElement("w:tcBorders")
+        va = tcpr.find(qn("w:vAlign"))
+        if va is not None:
+            va.addprevious(b)
+        else:
+            tcpr.append(b)
+    if b.find(qn(f"w:{edge}")) is None:
+        el = OxmlElement(f"w:{edge}"); el.set(qn("w:val"), "nil")
+        if edge == "top":
+            b.insert(0, el)
+        else:
+            b.append(el)
+
+
 def postprocess(path):
     d = Document(path)
     for t in d.tables:
@@ -105,10 +131,18 @@ def postprocess(path):
             for cell in row.cells:
                 for par in cell.paragraphs:
                     par.paragraph_format.space_after = Pt(0); par.paragraph_format.space_before = Pt(0)
+                    _mark_size(par, size)          # otherwise empty cells keep the body size and stretch the row
                     for run in par.runs:
                         run.font.size = Pt(size)
                         if ri == 0:
                             run.font.bold = True
+        rows = list(t.rows)                        # no rule between the lines that belong to one function
+        for ri in range(2, len(rows)):
+            if not rows[ri].cells[0].text.strip():
+                for cell in rows[ri].cells:
+                    _no_border(cell, "top")
+                for cell in rows[ri - 1].cells:
+                    _no_border(cell, "bottom")
     for par in d.paragraphs[:6]:
         if par.text.startswith("[Author names"):
             par.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -116,4 +150,10 @@ def postprocess(path):
         if par.style.name == "Source Code":
             for run in par.runs:
                 run.font.size = Pt(8.5); run.font.name = "Courier New"
+    for ppr in d.element.body.iter(qn("w:pPr")):       # schema order: the style comes first
+        ps = ppr.find(qn("w:pStyle"))
+        if ps is not None and ppr[0] is not ps:
+            ppr.remove(ps); ppr.insert(0, ps)
+    for sec in d.sections:
+        sec.header_distance = sec.footer_distance = Cm(1.25); sec.gutter = Cm(0)
     d.save(path)
