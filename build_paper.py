@@ -62,6 +62,12 @@ def wtl(S, a): return A.wtl_counts(S, a)
 def wtls(S, a): return "{}/{}/{}".format(*wtl(S, a))
 
 
+def renumber(t):
+    """The drafts use the numbers 1 to 15; Tables 3 to 8 are S1 to S6 in the supplement and the others move up."""
+    m = {1: "1", 2: "2", 3: "S1", 4: "S2", 5: "S3", 6: "S4", 7: "S5", 8: "S6", 9: "3", 10: "4", 11: "5", 12: "6", 13: "7", 14: "8", 15: "9"}
+    return re.sub(r"\bTable(s?) (\d+)( to (\d+))?", lambda x: f"Table{x.group(1)} {m[int(x.group(2))]}" + (f" to {m[int(x.group(4))]}" if x.group(4) else ""), t)
+
+
 def nl(xs):
     xs = list(xs)
     return "none" if not xs else xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
@@ -111,8 +117,7 @@ def firsts(S, which="ranks"):
 def suite_paragraph(S, tabno, what, groups):
     f_mean, f_med = firsts(S, "ranks"), firsts(S, "mranks")
     better = [a for j, a in enumerate(S["algs"]) if j and S["avg_rank"][j] < S["avg_rank"][0]]
-    s = (f"Table {tabno} condenses the outcome for {what} to one line per function; medians and standard deviations are listed in Table S{tabno - 2} of the supplementary material. "
-         f"CSNO reaches a mean rank of {S['avg_rank'][0]:.2f} and takes the {ordinal(pos(S))} place among the eight algorithms. ")
+    s = (f"On {what} CSNO has an average rank of {S['avg_rank'][0]:.2f} and takes the {ordinal(pos(S))} place among the eight algorithms (Table 9); mean, median and standard deviation for each function are in Table {tabno}. ")
     s += (f"{nl(better)} {'is' if len(better) == 1 else 'are'} placed ahead of it. " if better else "No other algorithm is placed ahead of it. ")
     s += (f"Its mean is the lowest, or shares the lowest printed value, on {len(f_mean)} of {len(S['names'])} functions; for the median the number is {len(f_med)}. "
           "Such counts do not consider whether a difference is significant, which is examined in Section 5.4. Split by category, CSNO has the following mean ranks: ")
@@ -253,15 +258,13 @@ def make_md(D):
     A.fig_box(D, "cec", NEW, six, "fig/CSNO_box_cec10.png")
 
     # ------------------------------------------------ pairwise and overall tests
-    def wsent(S, tabno, what):
-        return f"Table {tabno} ({what}): " + ", ".join(f"{a} {wtls(S, a)}" for a in A.REF) + ". "
-    wil = ("Tables 6 to 8, one for each suite, compare CSNO with every other algorithm on single functions. With 30 runs on each side the p-value has a lower limit that is reached as soon as the two samples do not overlap, so it cannot show how large a clear difference is. "
-           "The tables therefore give the effect size A defined in Section 4, followed by the outcome of the Wilcoxon test: '+' if CSNO is significantly better, '-' if it is significantly worse and '=' otherwise. The p-values themselves are in the file pvalues.csv of the repository. Summed over the functions, the numbers of +/=/- are as follows. "
-           + wsent(Sc, 6, "classical") + wsent(Se, 7, "CEC2017, D = 10") + wsent(S3, 8, "CEC2017, D = 30")
-           + "No correction for multiple testing is applied here. Some of the many single outcomes will be significant by chance, and the totals are therefore more meaningful than any individual cell. ")
-    fr = ("Whole suites are compared with the Friedman test, which rejects equal performance in all three cases "
-          f"(classical: chi-square = {Sc['friedman'][0]:.2f}, p = {Sc['friedman'][1]:.2E}; CEC2017 D = 10: chi-square = {Se['friedman'][0]:.2f}, p = {Se['friedman'][1]:.2E}; "
-          f"CEC2017 D = 30: chi-square = {S3['friedman'][0]:.2f}, p = {S3['friedman'][1]:.2E}). Table 9 then compares the mean rank of CSNO with that of each other algorithm by a z-test with Holm-adjusted p-values. ")
+    wil = ("Tables 6 to 8, one for each suite, compare CSNO with every other algorithm function by function; the totals are the +/=/− columns of Table 9. With 30 runs on each side the p-value has a lower limit that is reached as soon as the two samples do not overlap, so it cannot show how large a clear difference is. "
+           "The tables therefore give the effect size A defined in Section 4 together with the outcome of the Wilcoxon test, and the p-values themselves are in the file pvalues.csv of the repository. "
+           "No correction for multiple testing is applied to single functions. Some of the many outcomes will be significant by chance, and the totals are therefore more meaningful than any individual one.")
+    assert max(S["friedman"][1] for S in (Sc, Se, S3)) < 0.001
+    fr = ("Whole suites are compared with the Friedman test. Equal performance is rejected in all three cases with p < 0.001 "
+          f"(chi-square = {Sc['friedman'][0]:.2f} for the classical functions, {Se['friedman'][0]:.2f} for CEC2017 with D = 10 and {S3['friedman'][0]:.2f} with D = 30). "
+          "The p columns of Table 9 then compare the average rank of CSNO with that of each other algorithm; the z-values are in Table S7. ")
 
     def holm_sent(label, S):
         H = A.holm_posthoc(S)
@@ -441,10 +444,21 @@ def make_md(D):
         ["HHO [@alabool]", "default settings; Levy index 1.5"],
         ["SHADE [@tanabe]", "memory size H = 10; p = 0.11; archive size N; N = 30 (N = 100 in Section 5.6)"],
     ], "Table 2. Reference algorithms and their settings. The population size is 30 for all algorithms unless stated otherwise.")
+    def summary_rows():
+        rows = []
+        for j, a in enumerate(Sc["algs"]):
+            row = [f"**{a}**" if j == 0 else a]
+            for S in (Sc, Se, S3):
+                pl = int(stats.rankdata(S["avg_rank"], method="min")[j])
+                row += [f"{S['avg_rank'][j]:.2f} ({pl})"]
+                row += ["", ""] if j == 0 else ["{} / {} / {}".format(*wtl(S, a)), fp({x[0]: x[3] for x in A.holm_posthoc(S)}[a])]
+            rows.append(row)
+        return rows
+    sum_tab = A.md_table(["Algorithm"] + [f"{lab}: {c}" for lab in ("Classical", "D = 10", "D = 30") for c in ("rank (place)", "+ / = / −", "p")], summary_rows(),
+                         "Table 9. Summary for the 23 classical functions and for the 29 CEC2017 functions with D = 10 and D = 30. Rank: average rank, lower is better, with the place among eight algorithms in parentheses. + / = / −: number of functions on which CSNO is significantly better than, equivalent to or significantly worse than the algorithm of the line. p: Holm-adjusted p-value for the average rank against that of CSNO.")
     holm_tab = A.md_table(["Suite", "Algorithm", "Mean rank", "z", "p", "Holm-adjusted p", "Outcome at 0.05"],
                           holm_rows([("Classical", Sc), ("CEC2017, D = 10", Se), ("CEC2017, D = 30", S3)]),
-                          f"Table 9. Post-hoc comparison after the Friedman test, with CSNO as control (mean ranks of CSNO: {Sc['avg_rank'][0]:.2f} classical, {Se['avg_rank'][0]:.2f} for D = 10, {S3['avg_rank'][0]:.2f} for D = 30). A positive z means that the reference algorithm has a higher (worse) mean rank than CSNO.")
-
+                          "Table S7. Comparison of the average ranks with CSNO as control. A positive z means that the algorithm has a higher (worse) average rank than CSNO.")
     I = interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, A.holm_posthoc)
     md = f"""---
 title: "Cone Snail Optimizer: A Three-Toxin Venom-Cocktail Metaheuristic with Success-Based Dose Adaptation for Global Optimization"
@@ -519,18 +533,23 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 - *CEC2017.* The suite is used with $D = 10$ and $D = 30$ on the domain $[-100, 100]^D$, in the Python implementation of Tilley [@cec17py]. Its functions are shifted, most of them are also rotated, and they fall into four categories: unimodal (F1, F3), simple multimodal (F4-F10), hybrid (F11-F20) and composition (F21-F30). F2 was withdrawn from the suite and is left out here, as in most studies.
 - *Design problems.* Three constrained problems from mechanical engineering are described in Section 6.
 
-**Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. The tables in the text show averages, and the supplementary Tables S1 to S3 add medians and standard deviations. Objective values are reported for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
+**Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. For every function the mean, the median and the standard deviation are recorded. Objective values are reported for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
 
 **Reference algorithms.** CSNO is compared with the seven algorithms of Table 2; the cited works describe them, and the settings are common choices. Our SHADE differs from its original description in two points: p is fixed at 0.11 and not drawn anew for each individual, and the memory has 10 cells and is thus shorter. All statements about SHADE in this paper refer to this configuration. The population size is 30 throughout, with one exception. SHADE is usually run with more individuals, and Section 5.6 therefore repeats its comparison with CSNO at a population of 100.
 
 {ref_tab}
 {I[2]}
 
-**Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. The size of a difference is expressed by the effect size A, also known as the Vargha-Delaney measure: the proportion of all 30 × 30 pairs of runs in which CSNO has the lower value, with ties counted as one half. A = 1 means that every run of CSNO is better than every run of the other algorithm, A = 0.5 that neither is preferable, and A = 0 that every run is worse. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in the tables, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
+**Statistics.** The analysis follows published recommendations for this field [@carrasco; @latorre]. For a single function, the 30 final values of two algorithms are compared with the two-sided Wilcoxon rank-sum test at the 0.05 level. The size of a difference is expressed by the effect size A, also known as the Vargha-Delaney measure: the proportion of all 30 × 30 pairs of runs in which CSNO has the lower value, with ties counted as one half. A = 1 means that every run of CSNO is better than every run of the other algorithm, A = 0.5 that neither is preferable, and A = 0 that every run is worse. For a whole suite, the Friedman test is applied to the mean values, and CSNO is then compared with every other algorithm using p-values adjusted by the method of Holm. The ranks are based on the means as printed in Tables 3 to 5, and equal values share the average rank. Because a mean can be dominated by one bad run, medians are given as well.
 
 **Software.** We wrote all algorithms in Python with NumPy. They share one evaluation counter, which also stores the best value at 50 equally spaced points of the budget for the convergence curves. Every run has a fixed seed, and the code and the raw results are publicly available (see Data availability).
 
 # 5. Results on benchmark functions
+
+The complete results of 81 function and dimension combinations fill many pages of numbers. The paper therefore contains one summary, Table 9, and the values for every single function are given in Tables 3 to 8, which are part of the supplementary material and of the public repository. Table 9 combines three views of each suite: the average rank and the resulting place, the number of functions on which CSNO is significantly better, equivalent or significantly worse (+/=/−), and the Holm-adjusted p-value of the comparison of the average ranks.
+
+{sum_tab}
+{I[9]}
 
 ## 5.1 Classical functions
 
@@ -538,40 +557,32 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 
 {bias_paragraph(Sc)}
 
-{A.table_means(Sc, "Table 3. Classical functions: average objective value after 15,000 evaluations, with the rank in parentheses. Bold marks the lowest average of a line.")}
 {I[3]}
 
 ## 5.2 CEC2017 with 10 dimensions
 
 {suite_paragraph(Se, 4, "the 29 CEC2017 functions with D = 10", CEC_GROUPS)}
 
-{A.table_means(Se, "Table 4. CEC2017 in 10 dimensions: average error after 100,000 evaluations, with the rank in parentheses. Bold as in Table 3; C1 stands for function F1 of the suite, C3 for F3, and so on.")}
 {I[4]}
 
 ## 5.3 CEC2017 with 30 dimensions
 
 {suite_paragraph(S3, 5, "the 29 CEC2017 functions with D = 30", CEC_GROUPS)}
 
-{A.table_means(S3, "Table 5. CEC2017 in 30 dimensions: average error after 300,000 evaluations; notation as in Table 4.")}
 {I[5]}
 
 ## 5.4 Statistical tests
 
 {wil}
 
-{A.table_effect(D, "classical", Sc, "Table 6. Classical functions: how often a run of CSNO ends better than a run of the algorithm named in the column (effect size A), and whether the difference is significant (+, −) or not (=).")}
 {I[6]}
 
-{A.table_effect(D, "cec", Se, "Table 7. Effect size A and significance for CEC2017 in 10 dimensions; notation as in Table 6.")}
 {I[7]}
 
-{A.table_effect(D, "d30", S3, "Table 8. Effect size A and significance for CEC2017 in 30 dimensions; notation as in Table 6.")}
 {I[8]}
 
 {fr}
 
-{holm_tab}
-{I[9]}
 
 ![Figure 1. Friedman mean ranks of the eight algorithms on the three benchmark suites.](fig/CSNO_rank.png){{width=6.3in}}
 
@@ -635,7 +646,7 @@ The last experiment concerns constraints. Three design problems that also belong
 
 {concl}
 
-**Data availability.** The source code of CSNO in Python and MATLAB, the code of the reference algorithms and of all experiments, and the raw and summarised results of all runs are openly available in the GitHub repository at <https://github.com/Nadi-989/Cone>. The CEC2017 functions were computed with the public package cec2017-py [@cec17py]. No other data were used.
+**Data availability.** The source code of CSNO in Python and MATLAB, the code of the reference algorithms and of all experiments, and the raw and summarised results of all runs are openly available in the GitHub repository at <https://github.com/Nadi-989/Cone>. Tables 3 to 8 and S7 with the results for every function are provided there and in the supplementary material. The CEC2017 functions were computed with the public package cec2017-py [@cec17py]. No other data were used.
 
 **Acknowledgment.** The authors would like to thank Mustansiriyah University (<https://www.uomustansiriyah.edu.iq>), Baghdad, Iraq, for its support in the present work.
 
@@ -650,10 +661,15 @@ The last experiment concerns constraints. Three design problems that also belong
     md = md.replace(r"$10{,}000 \times D$", "10,000 × *D*").replace("$N$", "*N*").replace("$F$", "*F*").replace("$CR$", "*CR*")
     A.write_summary([("classical", Sc), ("cec2017_d10", Se), ("cec2017_d30", S3)], "results_summary.csv")
     supp = ("---\ntitle: \"Supplementary material: Cone Snail Optimizer\"\n---\n\n"
-            "This file contains the detailed statistics behind Tables 3 to 5 of the paper. All values are based on 30 runs. For CEC2017 the error is given.\n\n"
-            + A.table_meanstd(Sc, "Table S1. Classical functions, 15,000 evaluations: detailed statistics.", NEW)
-            + A.table_meanstd(Se, "Table S2. CEC2017 in 10 dimensions, 100,000 evaluations: detailed statistics.", NEW)
-            + A.table_meanstd(S3, "Table S3. CEC2017 in 30 dimensions, 300,000 evaluations: detailed statistics.", NEW))
+            "This file contains the results for every single function that are summarised in Table 9 of the paper. All values are based on 30 runs. C1 stands for function F1 of the CEC2017 suite, C3 for F3, and so on. The same data are available as results_summary.csv and pvalues.csv in the repository https://github.com/Nadi-989/Cone.\n\n"
+            + A.table_meanstd(Sc, "Table 3. Classical functions, 15,000 evaluations: objective values and ranks. Bold marks the lowest mean.", NEW)
+            + A.table_meanstd(Se, "Table 4. CEC2017 in 10 dimensions, 100,000 evaluations: errors and ranks. Bold marks the lowest mean.", NEW)
+            + A.table_meanstd(S3, "Table 5. CEC2017 in 30 dimensions, 300,000 evaluations: errors and ranks. Bold marks the lowest mean.", NEW)
+            + A.table_effect(D, "classical", Sc, "Table 6. Classical functions: effect size A (proportion of pairs of runs in which CSNO is better) and outcome of the Wilcoxon test (+ CSNO significantly better, − significantly worse, = no significant difference).")
+            + A.table_effect(D, "cec", Se, "Table 7. CEC2017 in 10 dimensions: effect size A and outcome; notation as in Table 6.")
+            + A.table_effect(D, "d30", S3, "Table 8. CEC2017 in 30 dimensions: effect size A and outcome; notation as in Table 6.")
+            + holm_tab)
+    supp, md = renumber(supp), renumber(md)
     open(f"{OUT}/{FILE}_Supplement.md", "w", encoding="utf-8").write(supp)
     md, order = W.resolve_citations(md, REFS)
     summary = dict(rank_classical=float(Sc["avg_rank"][0]), pos_classical=pos(Sc), rank_d10=float(Se["avg_rank"][0]), pos_d10=pos(Se), rank_d30=float(S3["avg_rank"][0]), pos_d30=pos(S3),
