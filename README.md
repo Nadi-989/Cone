@@ -26,6 +26,8 @@ python3 run2.py sens 4                 # parameter sensitivity
 python3 run2.py n100 4                 # CSNO and SHADE with N = 100, D = 10
 python3 run2.py d30 4                  # CEC2017, D = 30 (longest step)
 python3 run2.py n100d30 4              # CSNO and SHADE with N = 100, D = 30
+python3 run2.py lshade 4               # L-SHADE, D = 10
+python3 run2.py lshaded30 4            # L-SHADE, D = 30
 python3 build_paper.py                 # tables, figures and papers/CSNO_Cone_Snail_Optimizer.docx
 ```
 
@@ -39,7 +41,7 @@ Every run is seeded, so the results are reproduced exactly. The environment vari
 | File | Content |
 |---|---|
 | `newalgos.py` | CSNO, with switches for the components evaluated in the ablation study |
-| `baselines.py` | PSO, DE, GWO, WOA, SCA, HHO, SHADE |
+| `baselines.py` | PSO, DE, GWO, WOA, SCA, HHO, SHADE, L-SHADE |
 | `bench.py`, `core.py` | benchmark problems, evaluation counter, shared helpers |
 | `variants.py` | ablation, sensitivity and population-size configurations |
 | `run.py`, `run2.py` | experiment drivers (results are stored in `res_*.pkl`) |

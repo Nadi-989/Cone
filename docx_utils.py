@@ -121,8 +121,14 @@ def _no_border(cell, edge):
             b.append(el)
 
 
-def postprocess(path):
+def postprocess(path, red=False):
     d = Document(path)
+    for r in d.element.body.iter(qn("w:r")):               # text marked as new: red, or ordinary text
+        rpr = r.find(qn("w:rPr")); st = rpr.find(qn("w:rStyle")) if rpr is not None else None
+        if st is not None and st.get(qn("w:val")) == "NewText":
+            rpr.remove(st)
+            if red:
+                col = OxmlElement("w:color"); col.set(qn("w:val"), "FF0000"); rpr.append(col)
     for t in d.tables:
         ncol = len(t.columns)
         size = 6.5 if ncol >= 9 else (7.5 if ncol >= 7 else 9)
@@ -143,9 +149,10 @@ def postprocess(path):
                     _no_border(cell, "top")
                 for cell in rows[ri - 1].cells:
                     _no_border(cell, "bottom")
-    for par in d.paragraphs[:6]:
-        if par.text.startswith("[Author names"):
-            par.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    for par in d.paragraphs[1:6]:                    # author lines between the title and the abstract
+        if par.text.startswith("Abstract"):
+            break
+        par.alignment = WD_ALIGN_PARAGRAPH.CENTER
     for par in d.paragraphs:
         if par.style.name == "Source Code":
             for run in par.runs:

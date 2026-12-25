@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Build the CSNO paper (.docx) from the raw results: statistics, tables, figures and text."""
-import os, re, json, pickle, subprocess
+import os, re, json, pickle, shutil, subprocess
 import numpy as np
 from scipy import stats
 import analyze as A
@@ -64,8 +64,13 @@ def wtls(S, a): return "{}/{}/{}".format(*wtl(S, a))
 
 def renumber(t):
     """The drafts use the numbers 1 to 15; Tables 3 to 8 are S1 to S6 in the supplement and the others move up."""
-    m = {1: "1", 2: "2", 3: "S1", 4: "S2", 5: "S3", 6: "S4", 7: "S5", 8: "S6", 9: "3", 10: "4", 11: "5", 12: "6", 13: "7", 14: "8", 15: "9"}
+    m = {1: "1", 2: "2", 3: "S1", 4: "S2", 5: "S3", 6: "S4", 7: "S5", 8: "S6", 9: "3", 10: "4", 11: "5", 12: "6", 13: "7", 14: "9", 15: "10", 16: "8"}
     return re.sub(r"\bTable(s?) (\d+)( to (\d+))?", lambda x: f"Table{x.group(1)} {m[int(x.group(2))]}" + (f" to {m[int(x.group(4))]}" if x.group(4) else ""), t)
+
+
+def new(t):
+    """Marks text that was added in the last revision; it is red in the *_red.docx version."""
+    return f'[{t}]{{custom-style="NewText"}}'
 
 
 def nl(xs):
@@ -94,6 +99,9 @@ def load():
         for n in pn:
             r[(n, "CSNO")] = base["res"][(n, "CSNO")]; r[(n, "SHADE")] = base["res"][(n, "SHADE")]
         D[key] = dict(meta=cec_meta(pn, dim, bud), res=r)
+    for key, src, base in (("ls10", "lshade", "pop10"), ("ls30", "lshaded30", "pop30")):
+        r = dict(D[base]["res"]); r.update(P(f"res_{src}.pkl")["res"])
+        D[key] = dict(meta=D[base]["meta"], res=r)
     return D
 
 
@@ -315,6 +323,36 @@ def make_md(D):
     pop += ("In terms of these counts CSNO is "
             + "; ".join(x for x in [f"ahead of SHADE for {nl(ahead)}" if ahead else "", f"behind SHADE for {nl(behind)}" if behind else "", f"level with SHADE for {nl(level)}" if level else ""] if x) + ". ")
 
+    # ------------------------------------------------ L-SHADE
+    LS = {k: A.suite_stats(D, k, "L-SHADE", REF=["CSNO", "CSNO-100", "SHADE", "SHADE-100"]) for k in ("ls10", "ls30")}
+    inv = lambda k, a: wtl(LS[k], a)[::-1]                       # seen from algorithm a: better / equivalent / worse
+    eff = lambda k, a: 1 - float(np.median(A.effects(D, k, LS[k], a)))
+    lsrank = lambda k, a: LS[k]["avg_rank"][LS[k]["algs"].index(a)]
+    lsrows = []
+    for a in ("CSNO", "CSNO-100", "SHADE", "SHADE-100", "L-SHADE"):
+        row = [a]
+        for k in ("ls10", "ls30"):
+            row += [f"{lsrank(k, a):.2f}"] + (["", ""] if a == "L-SHADE" else ["{} / {} / {}".format(*inv(k, a)), f"{eff(k, a):.2f}"])
+        lsrows.append([new(c) if c else "" for c in row])
+    tab_ls = A.md_table([new(c) for c in ("Algorithm", "D = 10: rank", "D = 10: + / = / −", "D = 10: median A", "D = 30: rank", "D = 30: + / = / −", "D = 30: median A")], lsrows,
+                        new("Table 16. Comparison with L-SHADE on the 29 CEC2017 functions. Rank: average rank among the five configurations. + / = / −: number of functions on which the algorithm of the line is significantly better than, equivalent to or significantly worse than L-SHADE. A: effect size of the algorithm of the line against L-SHADE; values below 0.5 are in favour of L-SHADE."))
+    trip = lambda t: "{}/{}/{}".format(*t)
+    lc10, lc30, ln10, ln30 = inv("ls10", "CSNO"), inv("ls30", "CSNO"), inv("ls10", "CSNO-100"), inv("ls30", "CSNO-100")
+    assert lc30[2] > 20 and ln30[2] > 20 and lc10[2] > lc10[0], "the text on L-SHADE was written for the complete experiment"
+    ls_setup = new("The successor of SHADE, L-SHADE, is compared separately in Section 5.10.")
+    ls_text = new("SHADE was later extended to L-SHADE, which starts with a large population and reduces it linearly during the run. To see where CSNO stands relative to this stronger method, L-SHADE was run on CEC2017 with the same budgets and 30 runs. "
+                  "Its published settings were used: an initial population of 18 *D*, a final population of 4, a memory of 6 cells, p = 0.11, an archive of 2.6 times the population size and the terminal value for the crossover rate. "
+                  "Its parameter control is described in [@tanabe]. The population is thus 180 at the start with *D* = 10 and 540 with *D* = 30, so the comparison is one of complete methods and not of operators at equal population size. Table 16 contains the results, and Table S8 the values for each function.")
+    ls_int = new("**Interpretation of Table 16.** L-SHADE is the better algorithm. "
+                 f"With *D* = 10 CSNO with 30 individuals is significantly better on none of the functions and worse on {lc10[2]} ({trip(lc10)}). With 100 individuals the two methods are close ({trip(ln10)}, median A = {eff('ls10', 'CSNO-100'):.2f}): CSNO-100 is ahead on eight functions, among them F5, F8, F12, F13 and F18, and L-SHADE on ten. "
+                 f"With *D* = 30 the result is clear. L-SHADE is significantly better on {lc30[2]} functions against CSNO ({trip(lc30)}) and on {ln30[2]} against CSNO-100 ({trip(ln30)}); the exceptions in favour of CSNO are F4 and, with 100 individuals, F28. "
+                 f"SHADE-100 also loses clearly to L-SHADE at this dimension ({trip(inv('ls30', 'SHADE-100'))}), although both use the same mutation and a memory of successful parameters. This suggests that the way in which the population size is chosen and reduced explains a large part of the gap, but the experiment does not isolate this factor. "
+                 "The practical conclusion is that CSNO in its present form should not be preferred to L-SHADE on problems of this kind. Whether CSNO gains as much from a linear population reduction as SHADE does is an open question.")
+    lsd = []
+    for i, n in enumerate(LS["ls10"]["names"]):
+        lsd.append([n] + [A.fmt(LS[k][w][i, 0]) for k in ("ls10", "ls30") for w in ("mean", "median", "std")])
+    tab_lsd = A.md_table(["Function", "D = 10: mean", "D = 10: median", "D = 10: std", "D = 30: mean", "D = 30: median", "D = 30: std"], lsd, "Table S8. L-SHADE on CEC2017 (30 runs): errors.")
+
     # ------------------------------------------------ ablation
     tab_abl, Sa = variant_table(D, "abl", "CSNO", "Table 11. Ablation study on the 29 CEC2017 functions with D = 10 (30 runs). Ranks are computed among the nine variants on the mean error; lower is better. The last column counts the functions on which the full method is significantly better (+), equivalent (=) or significantly worse (−) than the variant (Wilcoxon rank-sum test, 0.05 level).", True)
     L = {a: wtl(Sa, a) for a in Sa["algs"][1:]}
@@ -398,7 +436,8 @@ def make_md(D):
             f"{nl(sigb10)} with $D = 10$ and than {nl(sigb30)} with $D = 30$, and it is {shade_phrase} (Table 9). "
             f"Function by function, its record against SHADE is {w10[0]} wins, {w10[1]} ties and {w10[2]} losses with $D = 10$ and {w30[0]}, {w30[1]} and {w30[2]} with $D = 30$ at $N = 30$, "
             f"and {a10[0]}, {a10[1]}, {a10[2]} and {a30[0]}, {a30[1]}, {a30[2]} at $N = 100$ (Table 10). "
-            "SHADE was published in 2013, and stronger descendants of it exist that we did not test. What the results support is that CSNO works as well as an established adaptive differential evolution; they do not show progress beyond the present state of the art. "
+            "SHADE was published in 2013. What these results support is that CSNO works as well as this established adaptive differential evolution; they do not show progress beyond the present state of the art. "
+            + new(f"The comparison with its successor L-SHADE confirms this limit: with $D = 30$ CSNO is significantly better on {lc30[0]} function and worse on {lc30[2]} (Table 16).") + " "
             "The lower position on the classical functions is at least partly a consequence of where their optima lie (Section 5.1).\n\n"
             "*Development history.* CSNO did not reach its present form in one step. The first version had four toxins whose probabilities were adapted during the run. When we removed its parts one at a time, two reduced variants, one with fixed probabilities and one without the defensive toxin, "
             "won more functions against the full version than they lost. Our first explanation was that the adaptive rule counted successes and ignored their size. We therefore replaced the success-rate credit by an improvement credit, but the outcome did not change, and both components were dropped. "
@@ -411,7 +450,7 @@ def make_md(D):
             "- Dimensions above 30 were not examined.\n"
             "- The design of CSNO and its default parameters were fixed using CEC2017 with $D = 10$ (see the development history), so the results on that suite are optimistic; the results with $D = 30$ are the cleaner test. The reference algorithms were run with common settings and were not tuned.\n"
             "- SHADE was run with a short memory and a fixed p (Section 4), not with the exact settings of its original description.\n"
-            "- The reference set does not include recent competition winners (for example L-SHADE variants, IMODE or CMA-ES variants).\n"
+            "- " + new("L-SHADE, the only later competition algorithm that was tested, is clearly better than CSNO with $D = 30$. It was run on CEC2017 only.") + " Other competition winners (for example later L-SHADE variants, IMODE or CMA-ES variants) were not included.\n"
             "- All statistics are based on 30 runs; the per-function Wilcoxon tests are not corrected for multiplicity.\n"
             "- The sensitivity analysis varies one parameter at a time on twelve functions with $D = 10$; interactions between parameters were not studied.\n"
             "- The engineering problems are small, are solved with a simple static penalty and, by best cost, do not separate the better algorithms; on the pressure vessel CSNO is less reliable than DE and SHADE.\n"
@@ -425,13 +464,14 @@ def make_md(D):
                 f"with 10 dimensions it has the best mean error on {fm10} functions and the best median on {fmed10}. After Holm-adjusted post-hoc tests CSNO is significantly better than {nl(sigb10)} with 10 dimensions and {nl(sigb30)} with 30 dimensions, "
                 f"and {shade_plain}; in per-function Wilcoxon tests its record against SHADE is {w10[0]}/{w10[1]}/{w10[2]} (wins/ties/losses) with 10 dimensions and {w30[0]}/{w30[1]}/{w30[2]} with 30, "
                 f"and {a10[0]}/{a10[1]}/{a10[2]} and {a30[0]}/{a30[1]}/{a30[2]} when both use a population of 100. "
-                "CSNO is strongest on simple multimodal functions and weakest on some hybrid functions. An ablation study found no benefit from a defensive operator and an adaptive selection of operators that an earlier version contained, and both were removed.")
+                "CSNO is strongest on simple multimodal functions and weakest on some hybrid functions. An ablation study found no benefit from a defensive operator and an adaptive selection of operators that an earlier version contained, and both were removed. "
+                + new(f"In an additional comparison on CEC2017, L-SHADE is significantly better than CSNO on {lc10[2]} of 29 functions with 10 dimensions and on {lc30[2]} with 30 dimensions, so CSNO does not reach the level of this stronger method."))
     concl = ("This paper introduced the Cone Snail Optimizer, a multi-operator differential evolution in which three trial-vector strategies are used with equal probability and the step size and crossover rate are learned from successful trials. "
              f"With equal evaluation budgets and a population of 30 it was ranked {ordinal(pos(Se))} of eight algorithms on CEC2017 with 10 dimensions (mean rank {Se['avg_rank'][0]:.2f}), {ordinal(pos(S3))} with 30 dimensions ({S3['avg_rank'][0]:.2f}) "
              f"and {ordinal(pos(Sc))} on the 23 classical functions ({Sc['avg_rank'][0]:.2f}). It was significantly better than {nl(sigboth)} on CEC2017 in both dimensions and {shade_phrase} after correction for multiple comparisons, "
              f"with per-function records against SHADE of {w10[0]}/{w10[1]}/{w10[2]} and {w30[0]}/{w30[1]}/{w30[2]} at $N = 30$ and {a10[0]}/{a10[1]}/{a10[2]} and {a30[0]}/{a30[1]}/{a30[2]} at $N = 100$. "
              "With the larger population the two methods perform alike. The strengths of CSNO are the simple multimodal and, with 30 dimensions, the composition functions; its weaknesses are some hybrid functions and a design problem with discrete variables. A defensive operator and an adaptive selection of the operators, both taken from an earlier version, were removed because an ablation study found no benefit. "
-             "Future work should test the method in 50 and 100 dimensions, compare it with recent competition winners, and examine whether a population size that depends on the budget, or its linear reduction, improves it further.")
+             + new(f"L-SHADE, however, outperforms it, clearly so with 30 dimensions ({trip(lc30)}). A linear reduction of the population size is therefore the most promising next step.") + " Future work should also test the method in 50 and 100 dimensions and against further competition winners.")
     params_tab = A.md_table(["Parameter", "Value"], [["Population size N", "30 (100 in Section 5.6)"], ["Toxins", "3, equal probability"], ["Elite fraction", "0.2"], ["Memory learning rate c", "0.1"],
                                                     ["Initial mu_F, mu_CR", "0.5, 0.5"], ["Scale of the Cauchy / normal perturbation in Eq. (2)", "0.1 / 0.1"]],
                             "Table 1. Parameters of CSNO. The same values are used in all experiments unless stated otherwise.")
@@ -460,11 +500,14 @@ def make_md(D):
                           holm_rows([("Classical", Sc), ("CEC2017, D = 10", Se), ("CEC2017, D = 30", S3)]),
                           "Table S7. Comparison of the average ranks with CSNO as control. A positive z means that the algorithm has a higher (worse) average rank than CSNO.")
     I = interpretations(D, Sc, Se, S3, P10, P30, Sa, Sv, times, A.holm_posthoc)
+    # names are kept in a local file that is not part of the repository
+    authors = open("authors.txt", encoding="utf-8").read().strip() if os.path.exists("authors.txt") else "[Author names, affiliations and corresponding e-mail to be added]"
+    authors = "\n\n".join(new(x) for x in authors.split("\n") if x.strip())
     md = f"""---
 title: "Cone Snail Optimizer: A Three-Toxin Venom-Cocktail Metaheuristic with Success-Based Dose Adaptation for Global Optimization"
 ---
 
-[Author names, affiliations and corresponding e-mail to be added]
+{authors}
 
 **Abstract.** {abstract}
 
@@ -535,7 +578,7 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 
 **Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. For every function the mean, the median and the standard deviation are recorded. Objective values are reported for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
 
-**Reference algorithms.** CSNO is compared with the seven algorithms of Table 2; the cited works describe them, and the settings are common choices. Our SHADE differs from its original description in two points: p is fixed at 0.11 and not drawn anew for each individual, and the memory has 10 cells and is thus shorter. All statements about SHADE in this paper refer to this configuration. The population size is 30 throughout, with one exception. SHADE is usually run with more individuals, and Section 5.6 therefore repeats its comparison with CSNO at a population of 100.
+**Reference algorithms.** CSNO is compared with the seven algorithms of Table 2; the cited works describe them, and the settings are common choices. Our SHADE differs from its original description in two points: p is fixed at 0.11 and not drawn anew for each individual, and the memory has 10 cells and is thus shorter. All statements about SHADE in this paper refer to this configuration. The population size is 30 throughout, with one exception. SHADE is usually run with more individuals, and Section 5.6 therefore repeats its comparison with CSNO at a population of 100. {ls_setup}
 
 {ref_tab}
 {I[2]}
@@ -626,6 +669,13 @@ The tables show only the final values. How the algorithms arrive there can be se
 {ttab}
 {I[13]}
 
+## [5.10 Comparison with L-SHADE]{{custom-style="NewText"}}
+
+{ls_text}
+
+{tab_ls}
+{ls_int}
+
 # 6. Engineering design problems
 
 The last experiment concerns constraints. Three design problems that also belong to a published collection of real-world constrained problems [@kumar] are solved: the tension/compression spring (three variables, four constraints), the pressure vessel (four variables, four constraints; the two thicknesses are rounded to multiples of 0.0625 in) and the welded beam (four variables, seven constraints). A static penalty turns each of them into an unconstrained problem with the objective $f(\\mathbf{{x}}) + 10^{{6}}\\sum_k \\max(0, g_k(\\mathbf{{x}}))^2 + 10^{{3}} n_v$, where $n_v$ is the number of violated constraints. Penalty, population size (30), budget (15,000 evaluations) and number of runs (30) are the same for all algorithms. Table 14 gives the statistics of the final penalised cost and Table 15 the best designs of CSNO.
@@ -668,7 +718,7 @@ The last experiment concerns constraints. Three design problems that also belong
             + A.table_effect(D, "classical", Sc, "Table 6. Classical functions: effect size A (proportion of pairs of runs in which CSNO is better) and outcome of the Wilcoxon test (+ CSNO significantly better, − significantly worse, = no significant difference).")
             + A.table_effect(D, "cec", Se, "Table 7. CEC2017 in 10 dimensions: effect size A and outcome; notation as in Table 6.")
             + A.table_effect(D, "d30", S3, "Table 8. CEC2017 in 30 dimensions: effect size A and outcome; notation as in Table 6.")
-            + holm_tab)
+            + holm_tab + tab_lsd)
     supp, md = renumber(supp), renumber(md)
     open(f"{OUT}/{FILE}_Supplement.md", "w", encoding="utf-8").write(supp)
     md, order = W.resolve_citations(md, REFS)
@@ -689,6 +739,8 @@ if __name__ == "__main__":
         r = subprocess.run(["pandoc", src, "-o", dst, "--reference-doc=ref.docx", "--resource-path=."], capture_output=True, text=True)
         if r.stderr.strip():
             print("PANDOC:", r.stderr[:2000])
+        if dst == out:
+            shutil.copy(dst, dst.replace(".docx", "_red.docx")); W.postprocess(dst.replace(".docx", "_red.docx"), red=True)
         W.postprocess(dst)
     json.dump(summary, open("summary_csno.json", "w"), indent=1, default=float)
     print(out)

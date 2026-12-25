@@ -2,7 +2,7 @@
 (module-level so that they can be pickled by multiprocessing)."""
 from functools import partial
 from newalgos import CSNO
-from baselines import BASELINES, SHADE
+from baselines import BASELINES, SHADE, LSHADE
 
 ABL = {
  "CSNO": CSNO,                                                    # full method (taken from the main experiment)
@@ -26,4 +26,5 @@ N100 = {"CSNO-100": partial(CSNO, n=100), "SHADE-100": partial(SHADE, n=100)}
 SUBSET = ["C1", "C3", "C5", "C7", "C10", "C12", "C15", "C18", "C21", "C24", "C27", "C30"]
 # key: (algorithms, dimension, budget, subset of functions or None)
 SETS = {"abl": (ABL, 10, 100000, None), "sens": (SENS, 10, 100000, SUBSET), "d30": (D30, 30, 300000, None),
-        "n100": (N100, 10, 100000, None), "n100d30": (N100, 30, 300000, None)}
+        "n100": (N100, 10, 100000, None), "n100d30": (N100, 30, 300000, None),
+        "lshade": ({"L-SHADE": LSHADE}, 10, 100000, None), "lshaded30": ({"L-SHADE": LSHADE}, 30, 300000, None)}

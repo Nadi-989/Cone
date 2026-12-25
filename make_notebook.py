@@ -47,6 +47,8 @@ cells = [
  code("if RUN_D30:\n"
       "    !python3 run2.py d30 $NPROC | tail -1\n"
       "    !python3 run2.py n100d30 $NPROC | tail -1\n"
+      "    !python3 run2.py lshade $NPROC | tail -1\n"
+      "    !python3 run2.py lshaded30 $NPROC | tail -1\n"
       "else:\n"
       "    print('skipped: the paper cannot be built without these results')"),
  md("## 5. Build the paper (tables, figures, Word file)"),

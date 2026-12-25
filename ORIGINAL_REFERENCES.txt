@@ -19,3 +19,4 @@ No free lunch  D. H. Wolpert, W. G. Macready, IEEE Trans. Evol. Comput. 1(1), 67
 Metaphor critique  K. Sorensen, Int. Trans. Oper. Res. 22(1), 3-18, 2015.
 Cone snail biology  B. M. Olivera et al., Science 249, 257-263, 1990; S. Dutertre et al., Nat. Commun. 5, 3521, 2014; H. Safavi-Hemami et al., PNAS 112(6), 1743-1748, 2015.
 Effect size A   A. Vargha, H. D. Delaney, "A critique and improvement of the CL common language effect size statistics of McGraw and Wong," J. Educ. Behav. Stat. 25(2), 101-132, 2000.
+L-SHADE  R. Tanabe, A. S. Fukunaga, "Improving the search performance of SHADE using linear population size reduction," Proc. IEEE CEC 2014, pp. 1658-1665.

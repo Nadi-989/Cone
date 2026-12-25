@@ -188,4 +188,57 @@ def SHADE(ev, rng, n=30, H=10, pbest=0.11):
         X[acc], F[acc] = U[acc], FU[acc]
 
 
+def LSHADE(ev, rng, n=None, H=6, pbest=0.11, arc_rate=2.6, nmin=4):
+    """L-SHADE (Tanabe and Fukunaga, 2014) with its published settings: SHADE with linear population size
+    reduction from 18 D to 4, memory size 6, p = 0.11, archive rate 2.6 and the terminal value for CR."""
+    p = ev.p; d = p.dim
+    n0 = 18 * d if n is None else n
+    n = n0
+    X, F = init_pop(ev, n, rng)
+    MF = np.full(H, 0.5); MCR = np.full(H, 0.5); kpos = 0      # MCR = -1 stands for the terminal value
+    arch = np.empty((0, d))
+    while not ev.done:
+        ri = rng.integers(0, H, n)
+        CR = np.where(MCR[ri] < 0, 0.0, np.clip(rng.normal(np.maximum(MCR[ri], 0), 0.1), 0, 1))
+        Fi = MF[ri] + 0.1 * rng.standard_cauchy(n)
+        bad = Fi <= 0
+        while bad.any():
+            Fi[bad] = MF[ri[bad]] + 0.1 * rng.standard_cauchy(int(bad.sum()))
+            bad = Fi <= 0
+        Fi = np.minimum(Fi, 1.0)[:, None]
+        order = np.argsort(F)
+        npb = max(2, int(round(pbest * n)))
+        xp = X[order[rng.integers(0, npb, n)]]
+        r1 = rng.integers(0, n - 1, n); r1 = r1 + (r1 >= np.arange(n))
+        pool = np.vstack([X, arch]) if len(arch) else X
+        r2 = rng.integers(0, len(pool), n)
+        clash = (r2 == np.arange(n)) | (r2 == r1)
+        while clash.any():
+            r2[clash] = rng.integers(0, len(pool), int(clash.sum()))
+            clash = (r2 == np.arange(n)) | (r2 == r1)
+        V = X + Fi * (xp - X) + Fi * (X[r1] - pool[r2])
+        V = np.where(V < p.lb, (p.lb + X) / 2, V); V = np.where(V > p.ub, (p.ub + X) / 2, V)
+        mask = rng.random((n, d)) < CR[:, None]
+        mask[np.arange(n), rng.integers(0, d, n)] = True
+        U = np.where(mask, V, X)
+        FU = ev(U)
+        win = FU < F
+        if win.any():
+            arch = np.vstack([arch, X[win]])
+            df = F[win] - FU[win]
+            wgt = df / df.sum() if df.sum() > 0 else np.full(win.sum(), 1 / win.sum())
+            sf = Fi[win, 0]; scr = CR[win]
+            MF[kpos] = np.sum(wgt * sf ** 2) / max(np.sum(wgt * sf), 1e-12)
+            MCR[kpos] = -1.0 if (MCR[kpos] < 0 or scr.max() <= 0) else np.sum(wgt * scr ** 2) / max(np.sum(wgt * scr), 1e-12)
+            kpos = (kpos + 1) % H
+        acc = FU <= F
+        X[acc], F[acc] = U[acc], FU[acc]
+        nn = max(nmin, int(round(n0 + (nmin - n0) * ev.tau)))      # linear population size reduction
+        if nn < n:
+            keep = np.sort(np.argsort(F, kind="stable")[:nn]); X, F = X[keep], F[keep]; n = nn
+        cap = int(round(arc_rate * n))
+        if len(arch) > cap:
+            arch = arch[rng.permutation(len(arch))[:cap]]
+
+
 BASELINES = {"PSO": PSO, "DE": DE, "GWO": GWO, "WOA": WOA, "SCA": SCA, "HHO": HHO, "SHADE": SHADE}

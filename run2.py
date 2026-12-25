@@ -1,4 +1,4 @@
-"""Extra experiments for CSNO. Usage: python3 run2.py <abl|sens|d30|n100|n100d30> [nproc]
+"""Extra experiments for CSNO. Usage: python3 run2.py <abl|sens|d30|n100|n100d30|lshade|lshaded30> [nproc]
 Environment: CSNO_RUNS (default 30); CSNO_ONLY="A,B" runs only these algorithms and merges into an existing result file."""
 import sys, os, time, pickle, warnings
 import numpy as np
@@ -8,7 +8,7 @@ import bench
 from core import Ev
 from variants import SETS
 RUNS = int(os.environ.get("CSNO_RUNS", 30))   # 30 in the paper; lower it only for a quick test
-OFFSET = {"abl": 1_000_000, "sens": 7_000_000, "d30": 30_000_000, "n100": 50_000_000, "n100d30": 60_000_000}
+OFFSET = {"abl": 1_000_000, "sens": 7_000_000, "d30": 30_000_000, "n100": 50_000_000, "n100d30": 60_000_000, "lshade": 80_000_000, "lshaded30": 90_000_000}
 _P = {}
 
 
