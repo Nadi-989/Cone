@@ -111,12 +111,12 @@ def firsts(S, which="ranks"):
 def suite_paragraph(S, tabno, what, groups):
     f_mean, f_med = firsts(S, "ranks"), firsts(S, "mranks")
     better = [a for j, a in enumerate(S["algs"]) if j and S["avg_rank"][j] < S["avg_rank"][0]]
-    s = (f"The results on {what} are collected in Table {tabno}, which gives the mean, median and standard deviation of the 30 runs and the rank according to the mean. "
-         f"Averaged over the set, the rank of CSNO is {S['avg_rank'][0]:.2f}, which is the {ordinal(pos(S))} place among eight algorithms. ")
+    s = (f"Table {tabno} condenses the outcome for {what} to one line per function; medians and standard deviations are listed in Table S{tabno - 2} of the supplementary material. "
+         f"CSNO reaches a mean rank of {S['avg_rank'][0]:.2f} and takes the {ordinal(pos(S))} place among the eight algorithms. ")
     s += (f"{nl(better)} {'is' if len(better) == 1 else 'are'} placed ahead of it. " if better else "No other algorithm is placed ahead of it. ")
     s += (f"Its mean is the lowest, or shares the lowest printed value, on {len(f_mean)} of {len(S['names'])} functions; for the median the number is {len(f_med)}. "
-          "Such counts do not consider whether a difference is significant, which is examined in Section 5.4. By category, the mean rank of CSNO is ")
-    s += "; ".join(f"{gr:.2f} on the {gname} ({ordinal(gp)}; the lowest value is {bestval:.2f}, by {bestalg})" for gname, gr, gp, bestalg, bestval in group_ranks(S, groups)) + "."
+          "Such counts do not consider whether a difference is significant, which is examined in Section 5.4. Split by category, CSNO has the following mean ranks: ")
+    s += "; ".join(f"{gr:.2f} for the {gname} (place {gp}" + (")" if bestalg == "CSNO" else f"; {bestalg} leads with {bestval:.2f})") for gname, gr, gp, bestalg, bestval in group_ranks(S, groups)) + "."
     return s
 
 
@@ -519,7 +519,7 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 - *CEC2017.* The suite is used with $D = 10$ and $D = 30$ on the domain $[-100, 100]^D$, in the Python implementation of Tilley [@cec17py]. Its functions are shifted, most of them are also rotated, and they fall into four categories: unimodal (F1, F3), simple multimodal (F4-F10), hybrid (F11-F20) and composition (F21-F30). F2 was withdrawn from the suite and is left out here, as in most studies.
 - *Design problems.* Three constrained problems from mechanical engineering are described in Section 6.
 
-**Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. The tables show objective values for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
+**Budget and runs.** The only stopping criterion is the number of function evaluations. It is 15,000 for a classical function or a design problem and $10{{,}}000 \\times D$ for a CEC2017 function, which gives 100,000 evaluations for $D = 10$ and 300,000 for $D = 30$. All results are based on 30 runs with different seeds. The tables in the text show averages, and the supplementary Tables S1 to S3 add medians and standard deviations. Objective values are reported for the classical functions and errors $f(\\mathbf{{x}}) - f^{{*}}$ for CEC2017, where an error below 1E-08 counts as zero.
 
 **Reference algorithms.** CSNO is compared with the seven algorithms of Table 2; the cited works describe them, and the settings are common choices. Our SHADE differs from its original description in two points: p is fixed at 0.11 and not drawn anew for each individual, and the memory has 10 cells and is thus shorter. All statements about SHADE in this paper refer to this configuration. The population size is 30 throughout, with one exception. SHADE is usually run with more individuals, and Section 5.6 therefore repeats its comparison with CSNO at a population of 100.
 
@@ -538,21 +538,21 @@ Creating and evaluating the first population takes $O(ND)$ operations and $N$ ev
 
 {bias_paragraph(Sc)}
 
-{A.table_meanstd(Sc, "Table 3. Results on the 23 classical functions (30 runs, 15,000 function evaluations). The best mean in each row is in bold; ranks are on the mean. The last two rows give the mean rank and the overall position.", NEW)}
+{A.table_means(Sc, "Table 3. Classical functions: average objective value after 15,000 evaluations, with the rank in parentheses. Bold marks the lowest average of a line.")}
 {I[3]}
 
 ## 5.2 CEC2017 with 10 dimensions
 
 {suite_paragraph(Se, 4, "the 29 CEC2017 functions with D = 10", CEC_GROUPS)}
 
-{A.table_meanstd(Se, "Table 4. Error values on the CEC2017 functions with D = 10 (30 runs, 100,000 function evaluations). C1 denotes CEC2017 F1, and so on. The best mean in each row is in bold; ranks are on the mean.", NEW)}
+{A.table_means(Se, "Table 4. CEC2017 in 10 dimensions: average error after 100,000 evaluations, with the rank in parentheses. Bold as in Table 3; C1 stands for function F1 of the suite, C3 for F3, and so on.")}
 {I[4]}
 
 ## 5.3 CEC2017 with 30 dimensions
 
 {suite_paragraph(S3, 5, "the 29 CEC2017 functions with D = 30", CEC_GROUPS)}
 
-{A.table_meanstd(S3, "Table 5. Error values on the CEC2017 functions with D = 30 (30 runs, 300,000 function evaluations). The best mean in each row is in bold; ranks are on the mean.", NEW)}
+{A.table_means(S3, "Table 5. CEC2017 in 30 dimensions: average error after 300,000 evaluations; notation as in Table 4.")}
 {I[5]}
 
 ## 5.4 Statistical tests
@@ -635,7 +635,7 @@ The last experiment concerns constraints. Three design problems that also belong
 
 {concl}
 
-**Data availability.** The source code of CSNO in Python and MATLAB, the code of the reference algorithms and of all experiments, and the raw results of all runs are openly available in the GitHub repository at <https://github.com/Nadi-989/Cone>. The CEC2017 functions were computed with the public package cec2017-py [@cec17py]. No other data were used.
+**Data availability.** The source code of CSNO in Python and MATLAB, the code of the reference algorithms and of all experiments, and the raw and summarised results of all runs are openly available in the GitHub repository at <https://github.com/Nadi-989/Cone>. The CEC2017 functions were computed with the public package cec2017-py [@cec17py]. No other data were used.
 
 **Acknowledgment.** The authors would like to thank Mustansiriyah University (<https://www.uomustansiriyah.edu.iq>), Baghdad, Iraq, for its support in the present work.
 
@@ -648,6 +648,13 @@ The last experiment concerns constraints. Three design problems that also belong
     # simple inline values are written as text, so that every viewer shows them
     md = re.sub(r"\$([NDc]) = ([\d.]+)\$", r"*\1* = \2", md)
     md = md.replace(r"$10{,}000 \times D$", "10,000 × *D*").replace("$N$", "*N*").replace("$F$", "*F*").replace("$CR$", "*CR*")
+    A.write_summary([("classical", Sc), ("cec2017_d10", Se), ("cec2017_d30", S3)], "results_summary.csv")
+    supp = ("---\ntitle: \"Supplementary material: Cone Snail Optimizer\"\n---\n\n"
+            "This file contains the detailed statistics behind Tables 3 to 5 of the paper. All values are based on 30 runs. For CEC2017 the error is given.\n\n"
+            + A.table_meanstd(Sc, "Table S1. Classical functions, 15,000 evaluations: detailed statistics.", NEW)
+            + A.table_meanstd(Se, "Table S2. CEC2017 in 10 dimensions, 100,000 evaluations: detailed statistics.", NEW)
+            + A.table_meanstd(S3, "Table S3. CEC2017 in 30 dimensions, 300,000 evaluations: detailed statistics.", NEW))
+    open(f"{OUT}/{FILE}_Supplement.md", "w", encoding="utf-8").write(supp)
     md, order = W.resolve_citations(md, REFS)
     summary = dict(rank_classical=float(Sc["avg_rank"][0]), pos_classical=pos(Sc), rank_d10=float(Se["avg_rank"][0]), pos_d10=pos(Se), rank_d30=float(S3["avg_rank"][0]), pos_d30=pos(S3),
                    vs_shade_d10=w10, vs_shade_d30=w30, n100_vs_shade100_d10=a10, n100_vs_shade100_d30=a30,
@@ -662,9 +669,10 @@ if __name__ == "__main__":
     md, summary = make_md(D)
     mdp = f"{OUT}/{FILE}.md"; out = f"{OUT}/{FILE}.docx"
     open(mdp, "w", encoding="utf-8").write(md)
-    r = subprocess.run(["pandoc", mdp, "-o", out, "--reference-doc=ref.docx", "--resource-path=."], capture_output=True, text=True)
-    if r.stderr.strip():
-        print("PANDOC:", r.stderr[:2000])
-    W.postprocess(out)
+    for src, dst in ((mdp, out), (f"{OUT}/{FILE}_Supplement.md", f"{OUT}/{FILE}_Supplement.docx")):
+        r = subprocess.run(["pandoc", src, "-o", dst, "--reference-doc=ref.docx", "--resource-path=."], capture_output=True, text=True)
+        if r.stderr.strip():
+            print("PANDOC:", r.stderr[:2000])
+        W.postprocess(dst)
     json.dump(summary, open("summary_csno.json", "w"), indent=1, default=float)
     print(out)

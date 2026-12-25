@@ -47,3 +47,4 @@ Every run is seeded, so the results are reproduced exactly. The environment vari
 | `csno_pkg/` | standalone Python and MATLAB implementations |
 | `ORIGINAL_REFERENCES.txt` | primary (pre-2020) sources of the methods and benchmarks |
 | `pvalues.csv` | p-values of all Wilcoxon tests and effect sizes A in full precision |
+| `results_summary.csv` | mean, median, standard deviation, best value and rank for every function and algorithm |

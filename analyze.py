@@ -116,6 +116,28 @@ def table_meanstd(S, caption, new):
     return md_table(["Fn", ""] + S["algs"], rows, caption)
 
 
+def table_means(S, caption):
+    """One line per function: mean with the rank in parentheses."""
+    rows = []
+    for i, n in enumerate(S["names"]):
+        b = min(float(f"{m:.2E}") for m in S["mean"][i])
+        rows.append([n] + [(f"**{fmt(m)}** ({r:g})" if float(f"{m:.2E}") == b else f"{fmt(m)} ({r:g})") for m, r in zip(S["mean"][i], S["ranks"][i])])
+    order = stats.rankdata(S["avg_rank"], method="min")
+    rows.append(["Mean rank"] + [f"{r:.2f}" for r in S["avg_rank"]])
+    rows.append(["Place"] + [f"{int(r)}" for r in order])
+    return md_table(["Function"] + S["algs"], rows, caption)
+
+
+def write_summary(suites, path):
+    """Mean, median, standard deviation, best value and rank of every algorithm on every function."""
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("suite,function,algorithm,mean,median,std,best,rank\n")
+        for label, S in suites:
+            for i, n in enumerate(S["names"]):
+                for j, al in enumerate(S["algs"]):
+                    fh.write(f"{label},{n},{al},{S['mean'][i, j]:.8e},{S['median'][i, j]:.8e},{S['std'][i, j]:.8e},{S['best'][i, j]:.8e},{S['ranks'][i, j]:g}\n")
+
+
 def effect_size(x, y):
     """A = P(x < y) + 0.5 P(x = y): probability that a run of the first algorithm ends lower (better) than one of the second."""
     if np.allclose(x, y):
