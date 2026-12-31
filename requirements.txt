@@ -1,0 +1,4 @@
+numpy
+scipy
+matplotlib
+cec2017 @ git+https://github.com/tilleyd/cec2017-py
